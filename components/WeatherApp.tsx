@@ -39,6 +39,7 @@ import { LifeIndexGrid } from './LifeIndexGrid';
 import { AirQualityCard, MetricsBento } from './MetricsBento';
 import { SettingsModal } from './SettingsModal';
 import { InstallBanner } from './InstallBanner';
+import { TyphoonCard } from './TyphoonCard';
 import { GlassCard } from './GlassCard';
 
 interface WeatherAppProps {
@@ -477,8 +478,9 @@ export function WeatherApp({
             </section>
 
             {/* 天气预警横幅（有预警时显示） */}
-            {activeWeather.alerts.length > 0 && (
+            {activeWeather.alerts.map((alert) => (
               <GlassCard
+                key={alert.id}
                 tint="rgba(180, 83, 9, 0.34)"
                 className="flex items-start gap-3 border-amber-300/35 px-4 py-3.5"
               >
@@ -488,17 +490,20 @@ export function WeatherApp({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-amber-100">
-                      {activeWeather.alerts[0].title}
+                      {alert.title}
                     </span>
                     <span className="rounded-full bg-amber-300/20 px-2 py-0.5 text-[10.5px] font-medium text-amber-100">
-                      {activeWeather.alerts[0].status}
+                      {alert.status}
                     </span>
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-amber-50/85">
-                    {activeWeather.alerts[0].source && `${activeWeather.alerts[0].source} · `}{activeWeather.alerts[0].description}
+                    {alert.source && `${alert.source} · `}{alert.description}
                   </p>
                 </div>
               </GlassCard>
+            ))}
+            {activeWeather.typhoon && (
+              <TyphoonCard report={activeWeather.typhoon} city={activeWeather.city.name} tint={theme.cardTint} />
             )}
 
             {/* 小米天气风格：分钟级降水预测（顶部醒目位置） */}

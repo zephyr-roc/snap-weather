@@ -41,6 +41,20 @@ globalThis.fetch = async (input, init) => {
   const url = new URL(request.url);
   calls.push(request);
   const path = url.pathname;
+  if (url.hostname === 'deepmind.google.com') {
+    if (errors.lab) return errors.lab.clone();
+    const stamp = path.match(/OPER_(\d{4})_(\d{2})_(\d{2})T(\d{2})_00_paired.csv$/);
+    if (!stamp) throw new Error('unexpected model file');
+    const init = Date.parse(stamp.slice(1, 4).join('-') + 'T' + stamp[4] + ':00Z');
+    const utc = ms => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+    const rows = ['# BEGIN DATA', 'init_time,track_id,sample,valid_time,lat,lon'];
+    for (const [id, lat] of [['WP022026', 30], ['WP012026', 32], ['WP032026', -32], ['AL042026', 30]]) {
+      for (let step = 0; step <= 6; step++) {
+        rows.push([utc(init), id, -1, utc(init + step * 21600000), lat, 123 - step / 10].join(','));
+      }
+    }
+    return new Response(rows.join('\n'));
+  }
   const responses = {
     '/v7/minutely/5m': rain(),
     '/weather/v1/current/': { validTime: timestamp, ...conditions },
@@ -193,4 +207,65 @@ test('selective configuration: only QWeather, only Caiyun, or no credentials', a
   } finally {
     Object.assign(process.env, env);
   }
+});
+
+const typhoon = { title: '台风黄色预警', code: '0102', status: '预警中', description: '台风预警原文' };
+const rainAlert = { title: '暴雨黄色预警', code: '0202', description: '受台风影响' };
+function warnings(...content) {
+  errors['/v2.6/'] = { ...caiyun, result: { ...caiyun.result, alert: { content } } };
+}
+const labCalls = () => calls.filter(r => r.url.includes('deepmind.google.com'));
+
+test('brief, cancelled or unrelated alerts never trigger Weather Lab', async () => {
+  warnings(typhoon);
+  assert.equal((await weather(26, '&brief=1')).typhoon, undefined);
+  warnings(rainAlert, { ...typhoon, status: '已解除' }, { ...typhoon, title: '解除台风黄色预警' });
+  assert.equal((await weather(27)).typhoon, undefined);
+  assert.equal(labCalls().length, 0);
+});
+
+test('a Weather Lab outage preserves Caiyun weather, warning and link', async t => {
+  t.mock.method(Date, 'now', () => Date.parse('2025-10-03T10:00:00Z'));
+  warnings({ ...typhoon, code: undefined });
+  errors.lab = new Response(null, { status: 503 });
+  const data = await weather(28);
+  assert.equal(data.typhoon.status, 'unavailable');
+  assert.equal(data.source, 'caiyun');
+  assert.equal(data.alerts[0].description, typhoon.description);
+  assert.equal(data.minutely.source, 'qweather');
+  const html = await (await request('/?lat=28&lng=121')).text();
+  assert.match(html, /暂时无法获取气旋数据/);
+  assert.match(html, /href="https:\/\/deepmind.google.com\/science\/weatherlab\/"/);
+});
+
+test('second active warning loads historical WP tracks only, reuses model runs, clears on next weather response', async t => {
+  let now = Date.parse('2026-07-21T06:30:00Z');
+  t.mock.method(Date, 'now', () => now);
+  warnings(rainAlert, typhoon);
+  const data = await weather(31);
+  assert.equal(data.typhoon.status, 'ready');
+  assert.deepEqual(data.typhoon.tracks.map(t => t.id), ['WP022026', 'WP012026']);
+  for (const track of data.typhoon.tracks) {
+    assert.equal(track.points.length, 5);
+    assert.equal(track.points.at(-1).time, Date.parse('2026-07-21T00:00:00Z'));
+    assert.ok(track.points.at(-1).modelKm < track.points.at(-1).km);
+    assert.ok(track.points.every(p => now - p.time >= 3600000));
+  }
+  assert.doesNotMatch(JSON.stringify(data.typhoon), /lat|lon|lng|valid_time/);
+  assert.equal(labCalls().length, 5);
+  for (const call of labCalls()) {
+    assert.equal(call.headers.has('x-qw-api-key'), false);
+    assert.doesNotMatch(call.url, /121\.47|secret|\?/);
+  }
+  const html = await (await request('/?lat=31&lng=121')).text();
+  assert.match(html, /西北太平洋气旋/);
+  assert.match(html, /台风预警原文/);
+  assert.match(html, /WP022026/);
+  assert.equal((await weather(-80)).typhoon.status, 'no_nearby_track');
+  assert.equal(labCalls().length, 5);
+  warnings(rainAlert);
+  now += 301000; // The shared Caiyun response is cached for five minutes.
+  await weather(31); // vinext may serve the previous result once while revalidating.
+  assert.equal((await weather(31)).typhoon, undefined);
+  assert.equal(labCalls().length, 5);
 });

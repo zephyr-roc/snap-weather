@@ -93,6 +93,15 @@ export interface AirQualityData {
   no2?: number;
 }
 
+export interface CycloneHistory {
+  id: string;
+  points: { time: number; km: number; modelKm?: number }[];
+}
+
+export type TyphoonReport =
+  | { status: 'unavailable' | 'no_nearby_track' }
+  | { status: 'ready'; tracks: CycloneHistory[] };
+
 export interface WeatherData {
   city: CityItem;
   source: 'caiyun' | 'qweather' | 'demo';
@@ -121,6 +130,7 @@ export interface WeatherData {
   hourly: HourlyPoint[];
   daily: DailyPoint[];
   alerts: WeatherAlert[];
+  typhoon?: TyphoonReport;
   lifeIndex: LifeIndexItem[];
   summaryKeypoint: string;
 }

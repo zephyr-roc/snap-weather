@@ -54,6 +54,15 @@ npm run dev
 
 此外，应用右上角「设置」弹窗支持临时在本地 `localStorage` 配置 Token（通过请求头 `x-caiyun-token` 转发给同源 `/api/weather` 代理）。
 
+### 台风预警与 Weather Lab
+
+当前城市的彩云响应含生效中的台风预警时，主视图自动显示气旋卡片。按预警代码 0100–0104 识别，缺少代码时才匹配预警标题。下次天气数据更新且预警消失后，卡片随之移除。侧栏预取、和风备用和演示模式不会查询 Google。无需额外密钥。
+
+- 服务端在 2.4 秒限时内并行读取 [Google DeepMind Weather Lab](https://developers.google.com/weathernext/guides/weatherlab) 最近五个符合条件的 OPER 集合平均路径文件，不向 Google 传送城市坐标或密钥。实例内按 6 小时周期缓存，文件缺失时 5 分钟后可重试。
+- 仅使用有效时刻已过去至少 1 小时的历史点（© Google LLC，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。按 WP 编号展示最新起报位置距城市 2,000 公里内的气旋，计算各次起报距离，并与最早一次模型对同一时刻的估计对比。距离变化不代表预警对象身份、当前实况或未来风险。
+- 未来预测通过 Weather Lab 原站查看，可能需要登录 Google。数据不可用时保留预警原文和原站入口。请以当地气象台预警为准。参见 [Google 数据条款](https://storage.googleapis.com/weathernext-public/terms-of-use.pdf)。
+
+
 ## 双平台部署
 
 ### 1. Cloudflare Workers（默认推荐）

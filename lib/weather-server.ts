@@ -11,6 +11,7 @@ import type {
 import { createDemoWeather } from '@/data/mockWeather';
 import { getDayLabel, getShortDate } from '@/utils/format';
 
+import { hasTyphoonAlert, loadTyphoonReport } from './weatherlab';
 import { fetchBackup, fetchRain, qweatherConfig, unavailable } from './qweather';
 
 const CAIYUN_API_BASE = 'https://api.caiyunapp.com/v2.6';
@@ -296,7 +297,12 @@ export async function fetchWeatherServer(
       const hour = result?.hourly?.temperature?.[0];
       if (payload?.status === 'ok' && Number.isFinite(result?.realtime?.temperature) &&
           (brief || (Number.isFinite(day?.min) && Number.isFinite(day?.max) && Number.isFinite(hour?.value)))) {
-        return parseCaiyunPayload(city, payload, await rain);
+        const typhoon = !brief && result?.alert?.content?.some(hasTyphoonAlert)
+          ? loadTyphoonReport(city).catch(() => ({ status: 'unavailable' as const }))
+          : undefined;
+        const weather = parseCaiyunPayload(city, payload, await rain);
+        if (typhoon) weather.typhoon = await typhoon;
+        return weather;
       }
       reason = response.ok ? 'caiyun_invalid_data' : `caiyun_http_${response.status}`;
     } catch {
