@@ -128,10 +128,9 @@ export function WeatherApp({
   // 动态同步状态栏 theme-color 与天空背景色
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
       meta.setAttribute('content', theme.metaColor);
-    }
+    });
   }, [theme.metaColor]);
 
   // 监听滚动实现 iOS 标志性折叠吸顶头部（使用 rAF 节流保证 60fps）

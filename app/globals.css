@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  --loading-sky: #c7e2f7;
   --city-panel-width: clamp(254px, 20vw, 292px);
   --spring-ios: cubic-bezier(0.22, 1, 0.36, 1);
   --spring-bounce: cubic-bezier(0.34, 1.4, 0.64, 1);
@@ -18,7 +19,7 @@ body {
   margin: 0;
   padding: 0;
   overflow-x: clip;
-  background: #0f1f36;
+  background: var(--loading-sky);
   color: #ffffff;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
     "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
@@ -284,8 +285,29 @@ html:has(.life-detail[open]), body:has(.life-detail[open]) { overflow: hidden; }
 }
 
 .weather-loading {
-  background: linear-gradient(165deg, #285584, #6496be);
+  color: #193b59;
+  background: linear-gradient(165deg, var(--loading-sky), #e7f2fb);
+}
+.loading-sidebar {
+  border-right: 1px solid #ffffff80;
+  background: #8cb4d633;
+}
+.loading-panel {
+  border: 1px solid #ffffffa6;
+  background: #ffffff66;
 }
 @media (prefers-color-scheme: dark) {
-  .weather-loading { background: linear-gradient(165deg, #0f2038, #304d70); }
+  :root { --loading-sky: #0f2038; }
+  .weather-loading {
+    color: #edf5ff;
+    background: linear-gradient(165deg, var(--loading-sky), #304d70);
+  }
+  .loading-sidebar {
+    border-color: #ffffff26;
+    background: #02061733;
+  }
+  .loading-panel {
+    border-color: #ffffff26;
+    background: #ffffff1a;
+  }
 }

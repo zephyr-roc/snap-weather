@@ -25,7 +25,10 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: 'cover',
-  themeColor: '#1e3a5f',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#c7e2f7' },
+    { media: '(prefers-color-scheme: dark)', color: '#0f2038' },
+  ],
 };
 
 export default function RootLayout({
@@ -34,7 +37,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-CN" style={{ backgroundColor: "#0f2038" }}>
+    <html lang="zh-CN">
       <body className="antialiased selection:bg-white/25">{children}</body>
     </html>
   );

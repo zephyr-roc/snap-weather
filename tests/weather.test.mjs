@@ -314,6 +314,12 @@ test('SSR streams a styled city shell before the provider responds', { timeout: 
     }
     assert.match(html, /role="status"[^>]*>.*广州/s);
     assert.match(html, /<style[^>]*data-vinext-inline-css/);
+    const themeTags = html.match(/<meta name="theme-color"[^>]*>/g) ?? [];
+    for (const mode of ['light', 'dark']) {
+      assert.ok(themeTags.some(tag => tag.includes(`(prefers-color-scheme: ${mode})`)));
+    }
+    assert.match(html, /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{[^}]*--loading-sky/);
+    assert.doesNotMatch(html, /<html[^>]*style="[^"]*background/);
     assert.doesNotMatch(html, /rel="stylesheet"|id="weather-city"/);
   } finally {
     provider.resolve(caiyun);
