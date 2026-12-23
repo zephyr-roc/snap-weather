@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { onForeground } from '../lib/foreground.ts';
+import { nightSky, solarDay } from '../lib/astronomy.ts';
 
 process.env.CAIYUN_TOKEN = 'test-caiyun-secret';
 process.env.QWEATHER_API_HOST = 'test.xy.qweatherapi.com';
@@ -137,6 +138,72 @@ test('only one refresh per foreground return, including Safari history and offli
   visibility(true);
   visibility(false);
   assert.equal(count, 3);
+});
+
+const shanghai = { name: '上海', lat: 31.2304, lng: 121.4737 };
+test('the city clock switches at sunset and uses tomorrow’s sunrise across midnight', () => {
+  const data = {
+    city: shanghai, source: 'caiyun', hourly: [{ time: timestamp }],
+    daily: [
+      { date: '2026-12-23', sunrise: '06:49', sunset: '16:56' },
+      { date: '2026-12-24', sunrise: '06:50', sunset: '16:57' },
+    ],
+  };
+  const day = utc => solarDay(data, Date.parse(utc));
+  assert.equal(day('2026-12-23T08:55:59Z').night, false);
+  assert.equal(day('2026-12-23T08:56:00Z').night, true);
+  assert.equal(day('2026-12-23T16:00:00Z').clock, '00:00');
+  assert.equal(day('2026-12-23T22:49:59Z').night, true);
+  assert.equal(day('2026-12-23T22:50:00Z').progress, 0);
+  assert.equal(day('2026-12-23T22:50:00Z').night, false);
+  const west = { ...data, hourly: [{ time: '2026-12-23T00:00-08:00' }] };
+  assert.equal(solarDay(west, Date.parse('2026-12-23T23:00Z')).clock, '15:00');
+});
+
+test('missing solar times use coordinates, including polar night and midnight sun', () => {
+  const data = { city: shanghai, source: 'qweather', updatedAt: timestamp, daily: [], hourly: [] };
+  const winter = Date.parse('2026-12-23T12:00:00Z');
+  const sun = solarDay(data, winter);
+  assert.equal(sun.night, true);
+  assert.match(sun.sunset, /^16:5[5-7]$/);
+  const arctic = { ...data, city: { lat: 78.22, lng: 15.65 } };
+  assert.equal(solarDay(arctic, winter).night, true);
+  assert.equal(solarDay(arctic, Date.parse('2026-06-21T00:00:00Z')).night, false);
+});
+
+test('lunar phases, below-horizon moon and local bright stars follow the observation time', () => {
+  const full = nightSky(shanghai, Date.parse('2026-12-24T09:28+08:00'));
+  assert.equal(full.phase, '满月');
+  assert.ok(full.fraction > 0.99);
+  assert.equal(full.moon, null);
+  const quarter = nightSky(shanghai, Date.parse('2026-12-17T13:42+08:00'));
+  assert.equal(quarter.phase, '上弦月');
+  assert.ok(Math.abs(quarter.fraction - 0.5) < 0.01);
+  const evening = nightSky(shanghai, Date.parse('2026-12-23T20:00+08:00'));
+  assert.equal(evening.moon.direction, '东');
+  assert.ok(evening.stars.every(s => s.altitude >= 10));
+  const polaris = evening.stars.find(s => s.name === '北极星');
+  assert.equal(polaris.direction, '北');
+  assert.ok(Math.abs(polaris.altitude - shanghai.lat) < 2);
+});
+
+test('SSR swaps the sun card for interactive lunar and star details at the supplied sunset', async t => {
+  let now = Date.parse('2026-12-23T16:59:00+08:00');
+  t.mock.method(Date, 'now', () => now);
+  errors['/v2.6/'] = { ...caiyun, result: { ...caiyun.result,
+    daily: { ...caiyun.result.daily, astro: [{ sunrise: { time: '06:49' }, sunset: { time: '17:00' } }] },
+  } };
+  const path = '/?lat=31.2304&lng=121.4737&name=上海';
+  const day = await (await request(path)).text();
+  assert.match(day, /日出 · 日落/);
+  assert.doesNotMatch(day, /月相 · 星象/);
+  now += 60_000;
+  const night = await (await request(path)).text();
+  assert.match(night, /月相 · 星象/);
+  assert.match(night, /<dialog[^>]*aria-labelledby="sky-title"/);
+  assert.match(night, /北极星/);
+  assert.doesNotMatch(night, /日出 · 日落/);
+  assert.ok(calls.every(call => /v2\.6|v7\/minutely/.test(call.url)));
 });
 
 test('normal path uses Caiyun plus exactly one QWeather request, and reuses rain for nearby coordinates', async () => {

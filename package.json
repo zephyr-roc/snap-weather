@@ -22,6 +22,7 @@
     "react": "latest",
     "react-dom": "latest",
     "react-server-dom-webpack": "latest",
+    "suncalc": "2.1.4",
     "vinext": "latest"
   },
   "devDependencies": {

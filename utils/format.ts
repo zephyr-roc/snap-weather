@@ -70,17 +70,3 @@ export function getShortDate(dateStr: string): string {
   if (Number.isNaN(d.getTime())) return '';
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
-
-export function getSunProgress(sunrise: string, sunset: string): number {
-  const toMin = (hhmm: string) => {
-    const [h, m] = hhmm.split(':').map(Number);
-    if (Number.isNaN(h) || Number.isNaN(m)) return 0;
-    return h * 60 + m;
-  };
-  const now = new Date();
-  const cur = now.getHours() * 60 + now.getMinutes();
-  const sr = toMin(sunrise);
-  const ss = toMin(sunset);
-  if (ss <= sr) return 0.5;
-  return Math.max(0, Math.min(1, (cur - sr) / (ss - sr)));
-}

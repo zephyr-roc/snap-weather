@@ -1,20 +1,21 @@
 'use client';
 
 import React from 'react';
-import { Wind, Droplets, Eye, Gauge, Thermometer, Sunrise, Sunset, Sparkles } from 'lucide-react';
+import { Wind, Droplets, Eye, Gauge, Thermometer, Sparkles } from 'lucide-react';
 import type { TemperatureUnit, WeatherData } from '@/types/weather';
 import {
   formatTemp,
   getAqiMeta,
-  getSunProgress,
   getWindDirectionLabel,
   getWindScale,
 } from '@/utils/format';
+import { AstronomyCard } from './AstronomyCard';
 import { GlassCard } from './GlassCard';
 
 interface MetricsBentoProps {
   data: WeatherData;
   unit: TemperatureUnit;
+  initialTime: number;
   tint?: string;
 }
 
@@ -56,50 +57,11 @@ export function AirQualityCard({ data, tint }: Pick<MetricsBentoProps, 'data' | 
   );
 }
 
-export function MetricsBento({ data, unit, tint }: MetricsBentoProps) {
-  const { realtime, daily } = data;
-  const today = daily[0];
-  const sunrise = today?.sunrise ?? '06:45';
-  const sunset = today?.sunset ?? '17:15';
-  const sunProgress = getSunProgress(sunrise, sunset);
-
-  // 计算太阳弧线上的位置
-  const arcX = 16 + sunProgress * 148;
-  const arcY = 58 - Math.sin(sunProgress * Math.PI) * 38;
-
+export function MetricsBento({ data, unit, tint, initialTime }: MetricsBentoProps) {
+  const { realtime } = data;
   return (
     <div className="metrics-grid">
-      {/* 日出日落弧线 */}
-      {today?.sunrise && today?.sunset && (
-        <GlassCard tint={tint} className="p-4">
-          <div className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-white/70">
-            <Sunrise size={13} />
-            <span>日出 · 日落</span>
-          </div>
-          <svg viewBox="0 0 180 72" className="mt-1 h-[52px] w-full overflow-visible">
-            <path
-              d="M 16 58 Q 90 -18 164 58"
-              fill="none"
-              stroke="rgba(255,255,255,0.22)"
-              strokeWidth="2"
-              strokeDasharray="4 4"
-            />
-            <line x1="8" y1="58" x2="172" y2="58" stroke="rgba(255,255,255,0.2)" strokeWidth="1" />
-            <circle cx={arcX} cy={arcY} r="9" fill="rgba(253,224,71,0.32)" />
-            <circle cx={arcX} cy={arcY} r="4.5" fill="#fde047" />
-          </svg>
-          <div className="flex items-center justify-between text-[12px] text-white/80">
-            <span className="inline-flex items-center gap-1">
-              <Sunrise size={12} className="text-amber-200" />
-              {sunrise}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Sunset size={12} className="text-orange-200" />
-              {sunset}
-            </span>
-          </div>
-        </GlassCard>
-      )}
+      <AstronomyCard data={data} tint={tint} initialTime={initialTime} />
 
       {/* 体感温度 */}
       <GlassCard tint={tint} className="p-4">

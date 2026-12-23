@@ -45,6 +45,7 @@ import { GlassCard } from './GlassCard';
 interface WeatherAppProps {
   initialCity: CityItem;
   initialWeather: WeatherData;
+  initialTime: number;
   initialUnit: TemperatureUnit;
   initialScenario: DemoScenarioId;
 }
@@ -58,6 +59,7 @@ function writeCookie(name: string, value: string, maxAgeDays = 365) {
 export function WeatherApp({
   initialCity,
   initialWeather,
+  initialTime,
   initialUnit,
   initialScenario,
 }: WeatherAppProps) {
@@ -564,7 +566,7 @@ export function WeatherApp({
                 )}
 
             {/* 气象细节指标 Bento 网格 */}
-            <MetricsBento data={activeWeather} unit={settings.unit} tint={theme.cardTint} />
+            <MetricsBento initialTime={initialTime} data={activeWeather} unit={settings.unit} tint={theme.cardTint} />
 
             {/* 简洁页脚 */}
             <footer className="pt-2 text-center text-xs leading-relaxed text-white/80">

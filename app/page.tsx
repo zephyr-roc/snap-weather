@@ -101,6 +101,7 @@ async function WeatherPage({ city, unit, scenario }: {
     <WeatherApp
       initialCity={city}
       initialWeather={weather}
+      initialTime={Date.now()}
       initialUnit={unit}
       initialScenario={scenario}
     />
