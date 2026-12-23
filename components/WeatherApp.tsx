@@ -28,7 +28,7 @@ import {
   saveSelectedCityId,
   saveSettings,
 } from '@/lib/storage';
-import { formatTemp, formatUpdatedTime } from '@/utils/format';
+import { convertTempValue, formatTemp, formatUpdatedTime } from '@/utils/format';
 import { getSkyTheme } from '@/utils/skycon';
 import { SkyBackground } from './SkyBackground';
 import { CitySidebar } from './CitySidebar';
@@ -300,6 +300,7 @@ export function WeatherApp({
   const stickyOpacity = Math.min(1, Math.max(0, (collapseProgress - 0.35) / 0.65));
 
   const today = activeWeather.daily[0];
+  const degrees = Math.round(convertTempValue(activeWeather.realtime.temperature, settings.unit));
   const updatedTime = hydrated ? formatUpdatedTime(activeWeather.updatedAt) : '--:--';
   const summary = activeWeather.summaryKeypoint.trim();
   // 彩云常在摘要开头重复已经单独显示的天气状况。
@@ -459,8 +460,11 @@ export function WeatherApp({
                 )}
                 {activeCity.name}
               </h1>
-              <div className="mt-1 pl-[0.24em] text-[82px] font-thin leading-none tracking-[-0.04em] tabular-nums drop-shadow-sm sm:text-[96px]">
-                {formatTemp(activeWeather.realtime.temperature, settings.unit)}
+              {/* 只让数字参与居中布局，正负温度共用城市名和卡片的中线。 */}
+              <div className="relative mt-1 text-[82px] font-thin leading-none tabular-nums drop-shadow-sm sm:text-[96px]">
+                {degrees < 0 && <span className="absolute right-full top-0">−</span>}
+                <span data-temperature-digits>{Math.abs(degrees)}</span>
+                <span className="absolute left-full top-0">°</span>
               </div>
               <div className="mt-1 text-xl font-medium leading-tight text-white/95 sm:text-[22px]">
                 {theme.label}

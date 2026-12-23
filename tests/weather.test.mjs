@@ -317,6 +317,20 @@ test('weather header keeps the condition separate from the summary without repea
   const html = await (await request('/?lat=30.68&lng=121&name=上海')).text();
   const hero = html.match(/<section[^>]+aria-labelledby="weather-city"[^>]*>([\s\S]*?)<\/section>/)?.[1];
   assert.ok(hero);
-  assert.match(hero, /上海[\s\S]*10°[\s\S]*>阴<[\s\S]*最高[\s\S]*最低[\s\S]*体感[\s\S]*今天傍晚转小雨，其后晴/);
-  assert.doesNotMatch(hero, /阴，今天/);
+  assert.match(hero, /data-temperature-digits[^>]*>10<\/span><span class="absolute left-full top-0">°<\/span>/);
+  const content = hero.replace(/<[^>]+>/g, '').replace(/\s+/g, '');
+  assert.match(content, /上海10°阴最高.*最低.*体感.*今天傍晚转小雨，其后晴/);
+  assert.doesNotMatch(content, /阴，今天/);
+});
+
+test('only the digits occupy the centered temperature column, including frost and Fahrenheit', async () => {
+  errors['/v2.6/'] = {
+    ...caiyun, result: { ...caiyun.result, realtime: { temperature: -12 } },
+  };
+  const path = '/?lat=30.65&lng=121';
+  const cold = await (await request(path)).text();
+  assert.match(cold, /<span class="absolute right-full top-0">−<\/span><span data-temperature-digits[^>]*>12<\/span>/);
+  const fahrenheit = await (await request(path, { cookie: 'snap_unit=F' })).text();
+  assert.match(fahrenheit, /data-temperature-digits[^>]*>10<\/span>/);
+  assert.doesNotMatch(fahrenheit, /<span class="absolute right-full top-0">−<\/span>/);
 });
