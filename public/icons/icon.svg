@@ -1,31 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" fill="none">
+  <title>Snap Weather</title>
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1d6fd6"/>
-      <stop offset="55%" stop-color="#3b9ef6"/>
-      <stop offset="100%" stop-color="#7ec8ff"/>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#333e50"/>
+      <stop offset=".48" stop-color="#505d71"/>
+      <stop offset="1" stop-color="#778598"/>
     </linearGradient>
-    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0%" stop-color="#fff4b8" stop-opacity="0.95"/>
-      <stop offset="45%" stop-color="#ffd046" stop-opacity="0.95"/>
-      <stop offset="100%" stop-color="#ffaa00" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="sunCore" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ffe873"/>
-      <stop offset="100%" stop-color="#ffb020"/>
+    <linearGradient id="glass" x1=".38" y1="0" x2=".54" y2="1">
+      <stop stop-color="#e5e9f1"/>
+      <stop offset=".43" stop-color="#b5bfce"/>
+      <stop offset=".88" stop-color="#8595aa"/>
+      <stop offset="1" stop-color="#adbbce"/>
     </linearGradient>
-    <linearGradient id="cloud" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/>
-      <stop offset="100%" stop-color="#dcedff" stop-opacity="0.92"/>
+    <linearGradient id="veil" x2="0" y2="1">
+      <stop stop-color="#eef5ff" stop-opacity=".42"/>
+      <stop offset=".8" stop-color="#d5e4f7" stop-opacity=".04"/>
     </linearGradient>
-    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="140%">
-      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#0b3b75" flood-opacity="0.28"/>
+    <linearGradient id="rim" x2=".28" y2="1">
+      <stop stop-color="#fff" stop-opacity=".8"/>
+      <stop offset=".7" stop-color="#d3e5ff" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#edf4ff" stop-opacity=".55"/>
+    </linearGradient>
+    <path id="cloud" d="M344 887C254 887 181 815 181 727c0-55 31-104 80-132C291 516 369 470 458 494 502 402 593 340 696 340 830 340 934 446 942 584 1013 600 1066 657 1066 730 1066 817 996 887 905 887Z"/>
+    <clipPath id="mask"><use href="#cloud"/></clipPath>
+    <filter id="depth" x="-25%" y="-45%" width="150%" height="190%">
+      <feGaussianBlur stdDeviation="34"/>
     </filter>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#sky)"/>
-  <circle cx="316" cy="196" r="132" fill="url(#sunGlow)"/>
-  <circle cx="316" cy="196" r="82" fill="url(#sunCore)"/>
-  <g filter="url(#softShadow)">
-    <path d="M168 370h186c42 0 76-33 76-74 0-37-28-68-64-73-12-47-54-81-104-81-52 0-96 36-106 86-34 5-60 34-60 69 0 40 32 73 72 73z" fill="url(#cloud)"/>
+  <rect width="1254" height="1254" fill="url(#sky)"/>
+  <use href="#cloud" transform="translate(0 39)" fill="#233144" opacity=".5" filter="url(#depth)"/>
+  <use href="#cloud" fill="url(#glass)"/>
+  <g clip-path="url(#mask)">
+    <path d="M150 735C225 580 419 618 605 735S888 880 1100 929H150Z" fill="url(#veil)"/>
+    <path d="M485 472Q543 389 634 369Q566 414 485 472M283 574Q339 496 403 505Z" fill="#fff" opacity=".5"/>
   </g>
+  <use href="#cloud" stroke="url(#rim)" stroke-width="6"/>
 </svg>
