@@ -114,7 +114,7 @@ export function MinutelyChart({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-[13px] font-medium tracking-wide text-white/75">
-                短时降水预报{live ? ' · 和风天气 · 每 5 分钟' : isDemo ? ' · 演示' : ''}
+                短时降水预报{isDemo ? ' · 演示' : ''}
               </h2>
               {minutely.hasRain && (
                 <span className="rounded-full bg-sky-400/25 px-2 py-0.5 text-[11px] font-medium text-sky-100">
