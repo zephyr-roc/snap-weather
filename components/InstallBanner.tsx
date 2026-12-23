@@ -13,7 +13,7 @@ export function InstallBanner() {
     <div className="liquid-glass animate-fade-soft fixed bottom-[max(1rem,var(--safe-bottom))] left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl bg-slate-900/75 px-4 py-3 text-white shadow-2xl">
       <div className="flex min-w-0 items-center gap-3">
         <img
-          src="/icons/icon-192.png?v=mist1"
+          src="/icons/icon-192.png?v=sky2"
           alt="Snap Weather"
           className="h-9 w-9 shrink-0 rounded-xl shadow"
         />

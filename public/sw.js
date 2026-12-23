@@ -1,11 +1,11 @@
-const CACHE_NAME = 'snap-weather-v3';
+const CACHE_NAME = 'snap-weather-v4';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',
-  '/icons/icon.svg?v=mist1',
-  '/icons/icon-192.png?v=mist1',
-  '/icons/icon-512.png?v=mist1',
-  '/icons/apple-touch-icon.png?v=mist1',
+  '/icons/icon.svg?v=sky2',
+  '/icons/icon-192.png?v=sky2',
+  '/icons/icon-512.png?v=sky2',
+  '/icons/apple-touch-icon.png?v=sky2',
 ];
 
 self.addEventListener('install', (event) => {

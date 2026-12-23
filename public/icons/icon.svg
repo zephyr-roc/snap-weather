@@ -2,15 +2,15 @@
   <title>Snap Weather</title>
   <defs>
     <linearGradient id="sky" x2="0" y2="1">
-      <stop stop-color="#333e50"/>
-      <stop offset=".48" stop-color="#505d71"/>
-      <stop offset="1" stop-color="#778598"/>
+      <stop stop-color="#3997de"/>
+      <stop offset=".48" stop-color="#2077c6"/>
+      <stop offset="1" stop-color="#104dab"/>
     </linearGradient>
     <linearGradient id="glass" x1=".38" y1="0" x2=".54" y2="1">
-      <stop stop-color="#e5e9f1"/>
-      <stop offset=".43" stop-color="#b5bfce"/>
-      <stop offset=".88" stop-color="#8595aa"/>
-      <stop offset="1" stop-color="#adbbce"/>
+      <stop stop-color="#f2faff"/>
+      <stop offset=".43" stop-color="#bcd7f0"/>
+      <stop offset=".88" stop-color="#75a9e2"/>
+      <stop offset="1" stop-color="#a8d4fa"/>
     </linearGradient>
     <linearGradient id="veil" x2="0" y2="1">
       <stop stop-color="#eef5ff" stop-opacity=".42"/>
@@ -28,7 +28,7 @@
     </filter>
   </defs>
   <rect width="1254" height="1254" fill="url(#sky)"/>
-  <use href="#cloud" transform="translate(0 39)" fill="#233144" opacity=".5" filter="url(#depth)"/>
+  <use href="#cloud" transform="translate(0 39)" fill="#003c92" opacity=".5" filter="url(#depth)"/>
   <use href="#cloud" fill="url(#glass)"/>
   <g clip-path="url(#mask)">
     <path d="M150 735C225 580 419 618 605 735S888 880 1100 929H150Z" fill="url(#veil)"/>
