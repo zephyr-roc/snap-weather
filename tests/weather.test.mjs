@@ -304,3 +304,19 @@ test('SSR offers an operable all-details button and individually accessible sugg
   assert.match(html, /<dialog[^>]*aria-labelledby="life-detail-title"/);
   assert.doesNotMatch(html, /preserveAspectRatio="none"[^>]*aria-label="未来 2 小时短时降水预报曲线"/);
 });
+
+test('weather header keeps the condition separate from the summary without repeating it', async () => {
+  errors['/v2.6/'] = {
+    ...caiyun,
+    result: {
+      ...caiyun.result,
+      realtime: { temperature: 10, skycon: 'CLOUDY' },
+      forecast_keypoint: '阴，今天傍晚转小雨，其后晴',
+    },
+  };
+  const html = await (await request('/?lat=30.68&lng=121&name=上海')).text();
+  const hero = html.match(/<section[^>]+aria-labelledby="weather-city"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+  assert.ok(hero);
+  assert.match(hero, /上海[\s\S]*10°[\s\S]*>阴<[\s\S]*最高[\s\S]*最低[\s\S]*体感[\s\S]*今天傍晚转小雨，其后晴/);
+  assert.doesNotMatch(hero, /阴，今天/);
+});

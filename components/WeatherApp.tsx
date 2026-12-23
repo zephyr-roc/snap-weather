@@ -300,6 +300,10 @@ export function WeatherApp({
   const stickyOpacity = Math.min(1, Math.max(0, (collapseProgress - 0.35) / 0.65));
 
   const today = activeWeather.daily[0];
+  const updatedTime = hydrated ? formatUpdatedTime(activeWeather.updatedAt) : '--:--';
+  const summary = activeWeather.summaryKeypoint.trim();
+  // 彩云常在摘要开头重复已经单独显示的天气状况。
+  const forecastText = summary.replace(new RegExp(`^${theme.label}(?:[，,。]\\s*|$)`), '');
   const isDemo = activeWeather.source === 'demo';
   const provider = isDemo ? '演示模式' : activeWeather.source === 'qweather' ? '和风天气' : '彩云天气';
   const hasNowcast = activeWeather.minutely.source === 'qweather';
@@ -362,8 +366,8 @@ export function WeatherApp({
                   : '1px solid transparent',
             }}
           >
-            <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-              <div className="flex items-center gap-2">
+            <div className="mx-auto grid h-14 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-4 sm:grid-cols-[1fr_44%_1fr] sm:px-6 lg:px-8">
+              <div className="relative flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setMobileDrawerOpen(true)}
@@ -373,7 +377,9 @@ export function WeatherApp({
                   <Menu size={18} />
                 </button>
                 <span
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/80 backdrop-blur-md"
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/80 backdrop-blur-md max-sm:absolute max-sm:left-full max-sm:ml-2 ${
+                    stickyOpacity > 0 ? 'max-sm:invisible' : ''
+                  }`}
                   title={
                     isDemo ? '当前显示模拟天气' : `实况与预报由${provider}提供`
                   }
@@ -389,7 +395,7 @@ export function WeatherApp({
 
               {/* 紧凑态吸顶标题：城市 | 当前温度 | 天气 */}
               <div
-                className="pointer-events-none flex min-w-0 items-center gap-2 text-sm font-medium text-white transition-transform duration-200"
+                className="pointer-events-none flex min-w-0 items-center justify-center gap-1 whitespace-nowrap text-sm font-medium text-white transition-transform sm:gap-2 duration-200"
                 style={{
                   opacity: stickyOpacity,
                   transform: `translate3d(0, ${(1 - stickyOpacity) * 8}px, 0)`,
@@ -404,7 +410,8 @@ export function WeatherApp({
                 <span className="text-white/85">{theme.label}</span>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center justify-end gap-1.5">
+                <span className="hidden whitespace-nowrap text-xs tabular-nums text-white/70 sm:inline">更新于 {updatedTime}</span>
                 <button
                   type="button"
                   onClick={() => void refreshCityWeather(activeCity, settings)}
@@ -435,46 +442,40 @@ export function WeatherApp({
           >
             {/* 顶部 Hero 区域（随滚动平滑缩放淡出） */}
             <section
-              className="flex flex-col items-center pb-3 pt-4 text-center sm:pb-5 sm:pt-7 lg:items-center"
+              aria-labelledby="weather-city"
+              className="flex flex-col items-center pb-3 pt-2 text-center sm:pb-4 sm:pt-3"
               style={{
                 opacity: heroOpacity,
                 transform: `translate3d(0, ${heroTranslateY}px, 0) scale(${heroScale})`,
                 transformOrigin: 'top center',
               }}
             >
-              <div className="flex items-center gap-1.5 text-[28px] font-medium tracking-tight drop-shadow sm:text-[32px]">
-                {activeCity.isCurrentLocation && <MapPin size={22} className="text-sky-100" />}
-                <h1>{activeCity.name}</h1>
+              <h1
+                id="weather-city"
+                className="relative max-w-full px-7 text-balance text-[28px] font-medium leading-tight tracking-tight drop-shadow [overflow-wrap:anywhere] sm:text-[32px]"
+              >
+                {activeCity.isCurrentLocation && (
+                  <MapPin size={21} aria-hidden="true" className="absolute left-0 top-1/2 -translate-y-1/2 text-sky-100" />
+                )}
+                {activeCity.name}
+              </h1>
+              <div className="mt-1 pl-[0.24em] text-[82px] font-thin leading-none tracking-[-0.04em] tabular-nums drop-shadow-sm sm:text-[96px]">
+                {formatTemp(activeWeather.realtime.temperature, settings.unit)}
               </div>
-
-              <div className="mt-1 flex items-start justify-center lg:items-baseline lg:gap-5">
-                <div className="pl-4 text-[82px] font-thin leading-none tracking-[-0.04em] tabular-nums drop-shadow-sm sm:text-[96px] lg:pl-0">
-                  {formatTemp(activeWeather.realtime.temperature, settings.unit)}
-                </div>
-                <div className="hidden flex-col items-start lg:flex">
-                  <span className="text-2xl font-medium text-white/95">{theme.label}</span>
-                  <span className="mt-1 text-sm text-white/75">
-                    {activeWeather.summaryKeypoint}
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-1 text-[20px] font-medium text-white/95 lg:hidden">
+              <div className="mt-1 text-xl font-medium leading-tight text-white/95 sm:text-[22px]">
                 {theme.label}
               </div>
-
-              <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[15px] font-medium text-white/88 lg:justify-start">
+              <div className="mt-1.5 flex flex-wrap justify-center gap-x-4 gap-y-1 whitespace-nowrap text-[15px] font-medium tabular-nums text-white/90">
                 <span>最高 {today ? formatTemp(today.maxTemp, settings.unit) : '--'}</span>
                 <span>最低 {today ? formatTemp(today.minTemp, settings.unit) : '--'}</span>
-                <span className="text-white/45">·</span>
-                <span className="text-white/78">
-                  体感 {formatTemp(activeWeather.realtime.apparentTemperature, settings.unit)}
-                </span>
-                <span className="text-white/45">·</span>
-                <span className="text-xs font-normal text-white/65">
-                  更新于 {hydrated ? formatUpdatedTime(activeWeather.updatedAt) : '--:--'}
-                </span>
+                <span>体感 {formatTemp(activeWeather.realtime.apparentTemperature, settings.unit)}</span>
               </div>
+              {forecastText && (
+                <p className="mt-1.5 max-w-[32em] text-balance text-sm leading-relaxed text-white/80 [overflow-wrap:anywhere]">
+                  {forecastText}
+                </p>
+              )}
+              <span className="mt-1 text-xs tabular-nums text-white/65 sm:hidden">更新于 {updatedTime}</span>
             </section>
 
             {/* 天气预警横幅（有预警时显示） */}
