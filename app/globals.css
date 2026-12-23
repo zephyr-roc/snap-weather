@@ -276,3 +276,9 @@ html.city-drawer-open, html.city-drawer-open body { overflow: hidden; }
 @media (max-width: 359px) {
   .metrics-grid > .liquid-glass, .life-tiles > button { flex-basis: 100%; }
 }
+
+html:has(.life-detail[open]), body:has(.life-detail[open]) { overflow: hidden; }
+.life-detail[open] { animation: modalIn 0.25s var(--spring-ios) both; }
+@media (prefers-reduced-motion: reduce) {
+  .life-detail[open] { animation: none; }
+}

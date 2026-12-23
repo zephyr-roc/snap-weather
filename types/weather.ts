@@ -120,7 +120,7 @@ export interface WeatherData {
     visibility: number; // km
     pressure: number; // hPa
     cloudrate: number; // 0..1
-    uvIndex: number;
+    uvIndex?: number;
     uvDesc: string;
     dewPoint: number;
     precipitationIntensity: number;

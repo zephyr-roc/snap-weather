@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
+  ChevronRight,
   Shirt,
   ThermometerSnowflake,
   Car,
@@ -10,11 +11,13 @@ import {
   Smile,
   X,
 } from 'lucide-react';
-import type { LifeIndexItem } from '@/types/weather';
+import { formatTemp } from '@/utils/format';
+import type { LifeIndexItem, WeatherData, TemperatureUnit } from '@/types/weather';
 import { GlassCard } from './GlassCard';
 
 interface LifeIndexGridProps {
-  items: LifeIndexItem[];
+  weather: WeatherData;
+  unit: TemperatureUnit;
   tint?: string;
 }
 
@@ -40,15 +43,46 @@ function getBadgeTone(level: string): string {
   return 'bg-sky-400/20 text-sky-100';
 }
 
-export function LifeIndexGrid({ items, tint }: LifeIndexGridProps) {
-  const [selected, setSelected] = useState<LifeIndexItem | null>(null);
+export function LifeIndexGrid({ weather, unit, tint }: LifeIndexGridProps) {
+  const { lifeIndex: items, realtime, minutely } = weather;
+  const today = weather.daily[0];
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [selected, setSelected] = useState<LifeIndexItem['key'] | null>(null);
+  const detailItems = selected ? items.filter(item => item.key === selected) : items;
+
+  function showDetails(key: LifeIndexItem['key'] | null) {
+    setSelected(key);
+    dialog.current?.showModal();
+  }
+
+  const feels = `体感 ${formatTemp(realtime.apparentTemperature, unit)}${unit}`;
+  const range = today
+    ? `今日 ${formatTemp(today.minTemp, unit)} 至 ${formatTemp(today.maxTemp, unit)}${unit}`
+    : `气温 ${formatTemp(realtime.temperature, unit)}${unit}`;
+  const wind = `风速 ${realtime.windSpeed.toFixed(1)} km/h`;
+  const humidity = `湿度 ${Math.round(realtime.humidity * 100)}%`;
+  const context = {
+    dressing: `${range} · ${feels}`,
+    coldRisk: `${range} · ${humidity}`,
+    carWashing: minutely.description,
+    outdoor: `${wind} · ${feels}`,
+    ultraviolet: Number.isFinite(realtime.uvIndex) ? `当前紫外线指数 ${realtime.uvIndex}` : '',
+    comfort: `${feels} · ${humidity} · ${wind}`,
+  };
 
   return (
     <>
       <GlassCard tint={tint} className="life-card flex flex-col p-4 sm:p-5">
         <div className="mb-3 flex items-center justify-between border-b border-white/12 pb-2.5">
           <span className="text-[13px] font-medium text-white/75">生活建议指数</span>
-          <span className="text-[11px] text-white/50">点击查看详情</span>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => showDetails(null)}
+            className="-my-2 inline-flex items-center gap-0.5 rounded-lg py-2 pl-2 text-xs text-sky-100 hover:text-white"
+          >
+            查看全部详情 <ChevronRight size={14} />
+          </button>
         </div>
 
         <div className="life-tiles">
@@ -58,7 +92,8 @@ export function LifeIndexGrid({ items, tint }: LifeIndexGridProps) {
               <button
                 key={item.key}
                 type="button"
-                onClick={() => setSelected(item)}
+                aria-haspopup="dialog"
+                onClick={() => showDetails(item.key)}
                 className="liquid-glass-interactive group flex min-w-0 flex-col items-start justify-center rounded-2xl border border-white/12 bg-white/8 p-3 text-left transition hover:bg-white/14"
               >
                 <div className="flex w-full items-center justify-between gap-2">
@@ -75,7 +110,7 @@ export function LifeIndexGrid({ items, tint }: LifeIndexGridProps) {
                 </div>
                 <div className="mt-2.5 text-[14px] font-semibold text-white">{item.label}</div>
                 <div className="mt-0.5 w-full truncate text-[12px] text-white/68">
-                  {item.summary}
+                  {item.summary === item.level ? context[item.key] || item.advice : item.summary}
                 </div>
               </button>
             );
@@ -83,55 +118,62 @@ export function LifeIndexGrid({ items, tint }: LifeIndexGridProps) {
         </div>
       </GlassCard>
 
-      {/* 生活指数详情弹窗（iOS 弹簧曲线入场） */}
-      {selected && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 p-4 backdrop-blur-sm sm:items-center"
-          onClick={() => setSelected(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${selected.label}指数详情`}
-        >
-          <div
-            className="liquid-glass animate-modal-in w-full max-w-sm rounded-[26px] bg-slate-900/80 p-5 text-white"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/14 text-white">
-                  {React.createElement(ICON_MAP[selected.key], { size: 20 })}
-                </div>
-                <div>
-                  <h3 className="text-lg font-semibold">{selected.label}指数</h3>
-                  <span
-                    className={`mt-0.5 inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${getBadgeTone(
-                      selected.level
-                    )}`}
-                  >
-                    {selected.level} · {selected.summary}
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                className="rounded-full bg-white/10 p-1.5 text-white/75 transition hover:bg-white/20 hover:text-white"
-                aria-label="关闭"
-              >
-                <X size={16} />
-              </button>
+      <dialog
+        ref={dialog}
+        aria-labelledby="life-detail-title"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) dialog.current?.close();
+        }}
+        className="life-detail fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-[26px] bg-transparent text-white shadow-2xl backdrop:bg-slate-950/55 backdrop:backdrop-blur-sm"
+      >
+        <div className="flex max-h-[85dvh] flex-col overflow-hidden rounded-[26px] border border-white/20 bg-slate-900/95">
+          <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+            <div>
+              <h3 id="life-detail-title" className="text-lg font-semibold">
+                {selected ? detailItems[0]?.label + '指数详情' : '生活建议详情'}
+              </h3>
+              <p className="mt-0.5 text-xs text-white/65">
+                {weather.city.name} · {weather.source === 'demo' ? '演示数据' : '今日'}
+              </p>
             </div>
-            <p className="mt-4 text-sm leading-relaxed text-white/85">{selected.advice}</p>
             <button
               type="button"
-              onClick={() => setSelected(null)}
-              className="mt-5 w-full rounded-2xl bg-white/18 py-2.5 text-sm font-medium text-white transition hover:bg-white/25 active:scale-[0.98]"
+              onClick={() => dialog.current?.close()}
+              className="rounded-full bg-white/10 p-2.5 text-white/80 hover:bg-white/20"
+              aria-label="关闭详情"
             >
-              知道了
+              <X size={18} />
+            </button>
+          </div>
+          <div key={selected ?? 'all'} className="divide-y divide-white/10 overflow-y-auto overscroll-contain px-5">
+            {detailItems.map(item => {
+              const Icon = ICON_MAP[item.key];
+              return (
+                <section key={item.key} className="py-4">
+                  <div className="flex items-center gap-2">
+                    <Icon size={17} className="text-sky-200" />
+                    <h4 className="text-sm font-semibold">{item.label}</h4>
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs ${getBadgeTone(item.level)}`}>
+                      {item.level}
+                    </span>
+                  </div>
+                  {context[item.key] && <p className="mt-2 text-xs leading-relaxed text-sky-200">{context[item.key]}</p>}
+                  <p className="mt-1.5 text-sm leading-relaxed text-white/90">{item.advice}</p>
+                </section>
+              );
+            })}
+          </div>
+          <div className="border-t border-white/10 p-4">
+            <button
+              type="button"
+              onClick={() => selected ? setSelected(null) : dialog.current?.close()}
+              className="w-full rounded-2xl bg-white/15 py-2.5 text-sm font-medium text-white hover:bg-white/25"
+            >
+              {selected ? '查看全部建议' : '知道了'}
             </button>
           </div>
         </div>
-      )}
+      </dialog>
     </>
   );
 }

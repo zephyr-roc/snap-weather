@@ -269,3 +269,38 @@ test('second active warning loads historical WP tracks only, reuses model runs, 
   assert.equal((await weather(31)).typhoon, undefined);
   assert.equal(labCalls().length, 5);
 });
+
+test('life details distinguish cold weather and unsuitable washing from missing UV data', async () => {
+  errors['/v2.6/'] = {
+    ...caiyun,
+    result: {
+      ...caiyun.result,
+      daily: {
+        ...caiyun.result.daily,
+        life_index: {
+          dressing: [{ desc: '冷' }],
+          comfort: [{ desc: '很冷' }],
+          carWashing: [{ desc: '较不适宜' }],
+        },
+      },
+    },
+  };
+  const dry = rain();
+  dry.minutely[3].precip = '0';
+  errors['/v7/minutely/5m'] = dry;
+  const result = await weather(29);
+  const indices = Object.fromEntries(result.lifeIndex.map(i => [i.key, i]));
+  assert.match(indices.dressing.advice, /保暖/);
+  assert.match(indices.comfort.advice, /冷/);
+  assert.match(indices.carWashing.advice, /不太适合/);
+  assert.equal(indices.ultraviolet.level, '暂无');
+  assert.equal(result.realtime.uvIndex, undefined);
+  assert.equal(result.lifeIndex.length, 6);
+});
+
+test('SSR offers an operable all-details button and individually accessible suggestions', async () => {
+  const html = await (await request('/?lat=25&lng=121')).text();
+  assert.match(html, /<button[^>]*aria-haspopup="dialog"[^>]*>查看全部详情/);
+  assert.match(html, /<dialog[^>]*aria-labelledby="life-detail-title"/);
+  assert.doesNotMatch(html, /preserveAspectRatio="none"[^>]*aria-label="未来 2 小时短时降水预报曲线"/);
+});

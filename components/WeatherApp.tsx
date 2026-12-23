@@ -529,7 +529,7 @@ export function WeatherApp({
                   unit={settings.unit} tint={theme.cardTint} />
               ) : <GlassCard className="p-4">每日预报暂不可用</GlassCard>}
               {activeWeather.lifeIndex.length > 0 && (
-                <LifeIndexGrid items={activeWeather.lifeIndex} tint={theme.cardTint} />
+                <LifeIndexGrid weather={activeWeather} unit={settings.unit} tint={theme.cardTint} />
               )}
             </div>
 

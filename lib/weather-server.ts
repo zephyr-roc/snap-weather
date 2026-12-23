@@ -98,71 +98,87 @@ function buildLifeIndex(
   const ultraviolet = dailyIdx?.ultraviolet?.[0];
   const comfort = dailyIdx?.comfort?.[0];
 
-  const outdoorLevel = hasRain === null ? '请查看实况' : hasRain
-    ? '较不宜'
-    : windSpeed > 28
-      ? '较不宜'
-      : (rtUv?.index ?? 0) >= 8
-        ? '注意防晒'
-        : '适宜';
-  const outdoorAdvice = hasRain === null ? '暂时没有短时降水数据，请结合当地天气安排运动。' : hasRain
-    ? '近期有降水且路面湿滑，建议转为室内健身或力量训练。'
-    : windSpeed > 28
-      ? '室外阵风较大，户外跑步或骑行请注意防风与安全。'
-      : (rtUv?.index ?? 0) >= 8
-        ? '紫外线较强，推荐在清晨或傍晚时段进行户外运动。'
-        : '气象条件良好，适合户外慢跑、快走或球类运动。';
+  const comfortLevel = comfort?.desc || rtComfort?.desc || '暂无';
+  const uvLevel = ultraviolet?.desc || rtUv?.desc || uvDesc;
+  const cold = /冷|寒/.test(comfortLevel);
+  const hot = /炎热|闷热|酷热/.test(comfortLevel);
+  const dressingLevel = dressing?.desc || '暂无';
+  const skipWash = /不宜|不适合|不适宜/.test(carWashing?.desc ?? '');
+
+  let outdoor = { level: '适宜', advice: '未来两小时未预报降水。出门前再查看当地预警和空气质量。' };
+  if (payload.result?.alert?.content?.some(hasTyphoonAlert)) {
+    outdoor = { level: '不宜', advice: '当地有台风预警，请按气象台指引调整户外活动计划。' };
+  } else if (hasRain) {
+    outdoor = { level: '较不宜', advice: '未来两小时有降水，路面可能湿滑。可以改为室内活动。' };
+  } else if (windSpeed > 28) {
+    outdoor = { level: '较不宜', advice: '当前风速较大，建议推迟户外骑行或改为室内活动。' };
+  } else if (hasRain === null) {
+    outdoor = { level: '请查看实况', advice: '短时降水数据暂不可用，请结合当地天气安排运动。' };
+  } else if (cold || hot || (rtUv?.index ?? 0) >= 8) {
+    outdoor = cold
+      ? { level: '注意保暖', advice: '体感偏冷，尽量选择避风的路线，出门时带上保暖外套。' }
+      : { level: '注意防晒', advice: '尽量避开正午的强烈日照，可将户外活动安排在清晨或傍晚。' };
+  }
 
   return [
     {
       key: 'dressing',
       label: '穿衣',
-      index: String(dressing?.index ?? '4'),
-      level: dressing?.desc ?? '舒适',
-      summary: dressing?.desc ?? '按温差适度增减',
-      advice: `当前穿衣指数等级为「${dressing?.desc ?? '舒适'}」，建议结合早晚温差选择易穿脱的外套。`,
+      index: String(dressing?.index ?? ''),
+      level: dressingLevel,
+      summary: dressingLevel,
+      advice: /寒|冷/.test(dressingLevel) || cold
+        ? '建议穿保暖内搭和防风外套，早晚外出可加围巾。进室内后可逐层脱下。'
+        : /热|炎/.test(dressingLevel) || hot
+          ? '建议穿轻薄透气的衣物。长时间待在空调房里，可以带一件薄衫。'
+          : '早晚出门可以带一件易穿脱的外套，按当天温差增减衣物。',
     },
     {
       key: 'coldRisk',
       label: '感冒',
-      index: String(coldRisk?.index ?? '2'),
-      level: coldRisk?.desc ?? '较易发',
-      summary: coldRisk?.desc ?? '留意温差变化',
-      advice: `感冒指数为「${coldRisk?.desc ?? '较易发'}」，昼夜交替或降水降温时注意保暖与通风。`,
+      index: String(coldRisk?.index ?? ''),
+      level: coldRisk?.desc || '暂无',
+      summary: '留意早晚温差',
+      advice: hasRain
+        ? '出门带好雨具，衣物淋湿后及时更换。室内可适时开窗通风。'
+        : '早晚按气温变化增减衣物。室内适时通风，外出回家后记得洗手。',
     },
     {
       key: 'carWashing',
       label: '洗车',
-      index: String(carWashing?.index ?? '3'),
-      level: carWashing?.desc ?? '较适宜',
-      summary: carWashing?.desc ?? '参考未来降水',
-      advice: `洗车指数为「${carWashing?.desc ?? '较适宜'}」，${
-        hasRain === null ? '短时降水数据暂不可用。' : hasRain ? '未来 2 小时有降水，建议暂缓洗车。' : '天气条件较稳定，可按需安排洗车。'
-      }`,
+      index: String(carWashing?.index ?? ''),
+      level: carWashing?.desc || '暂无',
+      summary: hasRain || skipWash ? '建议暂缓洗车' : '参考短时降水',
+      advice: hasRain ? '未来两小时有降水，建议等降水结束、路面干燥后再洗车。'
+        : skipWash ? '今天不太适合洗车，可以先清洁车窗和后视镜，改天再清洗车身。'
+        : '洗车前可再查看逐小时预报，尽量选择洗后有足够时间晾干的时段。',
     },
     {
       key: 'outdoor',
       label: '运动',
-      index: hasRain ? '3' : '1',
-      level: outdoorLevel,
-      summary: outdoorLevel,
-      advice: outdoorAdvice,
+      index: outdoor.level === '适宜' ? '1' : '3',
+      level: outdoor.level,
+      summary: outdoor.level,
+      advice: outdoor.advice,
     },
     {
       key: 'ultraviolet',
       label: '紫外线',
-      index: String(ultraviolet?.index ?? rtUv?.index ?? '2'),
-      level: ultraviolet?.desc ?? rtUv?.desc ?? uvDesc,
-      summary: `${ultraviolet?.desc ?? uvDesc}辐射`,
-      advice: `当前紫外线等级为「${ultraviolet?.desc ?? uvDesc}」，户外长时间活动请做好相应防晒。`,
+      index: String(ultraviolet?.index ?? rtUv?.index ?? ''),
+      level: uvLevel,
+      summary: uvLevel,
+      advice: /强/.test(uvLevel) ? '日间外出尽量走阴凉路线，准备遮阳帽、太阳镜或防晒衣。'
+        : '紫外线强度会随时段和云量变化。长时间在户外时，仍建议带好遮阳用品。',
     },
     {
       key: 'comfort',
       label: '舒适度',
-      index: String(comfort?.index ?? rtComfort?.index ?? '5'),
-      level: comfort?.desc ?? rtComfort?.desc ?? '舒适',
-      summary: comfort?.desc ?? '体感平稳',
-      advice: `当前综合舒适度为「${comfort?.desc ?? rtComfort?.desc ?? '舒适'}」，适合安排日常通勤与出行。`,
+      index: String(comfort?.index ?? rtComfort?.index ?? ''),
+      level: comfortLevel,
+      summary: comfortLevel,
+      advice: cold ? '体感偏冷，在风口等车时会更冷。建议穿防风外套，尽量在避风处等候。'
+        : hot ? '体感偏热，尽量在阴凉处休息，外出携带饮用水。'
+        : '风速和湿度会影响体感，出行前可结合体感温度和降水预报安排衣物及雨具。',
     },
   ];
 }
@@ -221,7 +237,7 @@ export function parseCaiyunPayload(city: CityItem, payload: CaiyunApiPayload, mi
   }));
 
   const windSpeed = rt.wind?.speed ?? 0;
-  const uvDesc = rt.life_index?.ultraviolet?.desc ?? '弱';
+  const uvDesc = rt.life_index?.ultraviolet?.desc || '暂无';
   const air = rt.air_quality;
   const temp = rt.temperature ?? 20;
   const humidity = rt.humidity ?? 0.5;
@@ -243,7 +259,7 @@ export function parseCaiyunPayload(city: CityItem, payload: CaiyunApiPayload, mi
       visibility: rt.visibility ?? 10,
       pressure: Math.round((rt.pressure ?? 101325) / 100),
       cloudrate: rt.cloudrate ?? 0.5,
-      uvIndex: rt.life_index?.ultraviolet?.index ?? 2,
+      uvIndex: rt.life_index?.ultraviolet?.index,
       uvDesc,
       dewPoint: Number((temp - (1 - humidity) * 18).toFixed(1)),
       precipitationIntensity: rt.precipitation?.local?.intensity ?? 0,

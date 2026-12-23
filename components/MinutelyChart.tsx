@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CloudRain, Umbrella, Sparkles } from 'lucide-react';
 import type { MinutelyData } from '@/types/weather';
 import { GlassCard } from './GlassCard';
@@ -13,14 +13,10 @@ interface MinutelyChartProps {
   animationKey: string;
 }
 
-const SVG_W = 560;
-const SVG_H = 148;
-const PAD_LEFT = 38;
+const PAD_LEFT = 42;
 const PAD_RIGHT = 14;
 const PAD_TOP = 18;
 const PAD_BOTTOM = 28;
-const CHART_W = SVG_W - PAD_LEFT - PAD_RIGHT;
-const CHART_H = SVG_H - PAD_TOP - PAD_BOTTOM;
 
 function buildSmoothPath(points: Array<{ x: number; y: number }>): string {
   if (points.length === 0) return '';
@@ -45,6 +41,24 @@ export function MinutelyChart({
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
+  // Use CSS pixels for both axes, so labels and pointer markers keep their proportions.
+  const [{ width, height }, setSize] = useState({ width: 560, height: 148 });
+  useLayoutEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const measure = () => {
+      const width = svg.clientWidth;
+      const height = svg.clientHeight;
+      if (width && height) setSize(prev => prev.width === width && prev.height === height ? prev : { width, height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, [minutely.hasRain]);
+  const plotWidth = width - PAD_LEFT - PAD_RIGHT;
+  const plotHeight = height - PAD_TOP - PAD_BOTTOM;
+
   const live = minutely.source === 'qweather';
   const step = minutely.intervalMinutes;
   const clock = (offset: number) => {
@@ -57,33 +71,33 @@ export function MinutelyChart({
 
   const maxY = Math.max(0.1, (minutely.peakIntensity ?? 0) * 1.15);
   const coords = useMemo(() => minutely.precipitation2h.map((value, i) => ({
-    x: PAD_LEFT + ((i + 0.5) * step / 120) * CHART_W,
-    y: PAD_TOP + CHART_H - (value / maxY) * CHART_H,
+    x: PAD_LEFT + ((i + 0.5) * step / 120) * plotWidth,
+    y: PAD_TOP + plotHeight - (value / maxY) * plotHeight,
     minute: i * step,
     value,
     kind: minutely.types?.[i] === 'snow' ? '降雪' : '降水',
-  })), [minutely, step, maxY]);
+  })), [minutely, step, maxY, plotWidth, plotHeight]);
 
   const linePath = useMemo(() => buildSmoothPath(coords), [coords]);
   const areaPath = useMemo(() => {
     if (!coords.length) return '';
     const last = coords[coords.length - 1];
     const first = coords[0];
-    const baseline = PAD_TOP + CHART_H;
+    const baseline = PAD_TOP + plotHeight;
     return `${linePath} L ${last.x.toFixed(1)} ${baseline} L ${first.x.toFixed(1)} ${baseline} Z`;
-  }, [linePath, coords]);
+  }, [linePath, coords, plotHeight]);
 
   const refLevels = [0.25, 0.5, 0.75, 1].map(ratio => ({
     value: ratio * maxY, label: (ratio * maxY).toFixed(maxY < 1 ? 2 : 1),
   }));
-  const xTicks = [0, 30, 60, 90, 120].map(minute => ({ label: clock(minute), ratio: minute / 120 }));
+  const xTicks = (plotWidth < 204 ? [0, 60, 120] : [0, 30, 60, 90, 120]).map(minute => ({ label: clock(minute), ratio: minute / 120 }));
 
   const updatePointer = (clientX: number) => {
     const svg = svgRef.current;
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
-    const relX = ((clientX - rect.left) / rect.width) * SVG_W;
-    const ratio = Math.max(0, Math.min(1, (relX - PAD_LEFT) / CHART_W));
+    const relX = ((clientX - rect.left) / rect.width) * width;
+    const ratio = Math.max(0, Math.min(1, (relX - PAD_LEFT) / plotWidth));
     const idx = Math.min(coords.length - 1, Math.floor(ratio * coords.length));
     setHoverIdx(idx);
   };
@@ -129,7 +143,7 @@ export function MinutelyChart({
       {minutely.hasRain ? (
         <div className="relative select-none">
           {/* 悬浮/拖动实时数值提示 */}
-          <div className="mb-1 flex h-5 items-center justify-end text-xs text-sky-100/90">
+          <div className="mb-1 flex min-h-5 items-center justify-end text-[11px] sm:text-xs text-sky-100/90">
             {activePoint ? (
               <span className="rounded-full bg-white/15 px-2.5 py-0.5 backdrop-blur-md">
                 {clock(activePoint.minute)}–{clock(activePoint.minute + step)} · {activePoint.kind}{' '}
@@ -143,12 +157,12 @@ export function MinutelyChart({
 
           <svg
             ref={svgRef}
-            preserveAspectRatio="none"
-            viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-            className="h-[146px] w-full touch-pan-y overflow-visible sm:h-[160px]"
+            viewBox={`0 0 ${width} ${height}`}
+            className="block h-[146px] w-full touch-pan-y overflow-visible tabular-nums sm:h-[160px]"
             onPointerMove={(e) => updatePointer(e.clientX)}
             onPointerDown={(e) => updatePointer(e.clientX)}
-            onPointerLeave={() => setHoverIdx(null)}
+            onPointerLeave={(e) => { if (e.pointerType !== 'touch') setHoverIdx(null); }}
+            onPointerCancel={() => setHoverIdx(null)}
             role="img"
             aria-label="未来 2 小时短时降水预报曲线"
           >
@@ -167,14 +181,14 @@ export function MinutelyChart({
 
             {/* 降水强度参考线（mm/h） */}
             {refLevels.map((lvl) => {
-              const y = PAD_TOP + CHART_H - Math.min(1, lvl.value / maxY) * CHART_H;
-              if (y < PAD_TOP - 2 || y > PAD_TOP + CHART_H) return null;
+              const y = PAD_TOP + plotHeight - Math.min(1, lvl.value / maxY) * plotHeight;
+              if (y < PAD_TOP - 2 || y > PAD_TOP + plotHeight) return null;
               return (
                 <g key={lvl.label}>
                   <line
                     x1={PAD_LEFT}
                     y1={y}
-                    x2={SVG_W - PAD_RIGHT}
+                    x2={width - PAD_RIGHT}
                     y2={y}
                     stroke="rgba(255,255,255,0.14)"
                     strokeDasharray="3 5"
@@ -184,7 +198,7 @@ export function MinutelyChart({
                     x={PAD_LEFT - 6}
                     y={y + 4}
                     textAnchor="end"
-                    fontSize="10.5"
+                    fontSize="11"
                     fill="rgba(255,255,255,0.58)"
                   >
                     {lvl.label}
@@ -196,9 +210,9 @@ export function MinutelyChart({
             {/* 底部基准线 */}
             <line
               x1={PAD_LEFT}
-              y1={PAD_TOP + CHART_H}
-              x2={SVG_W - PAD_RIGHT}
-              y2={PAD_TOP + CHART_H}
+              y1={PAD_TOP + plotHeight}
+              x2={width - PAD_RIGHT}
+              y2={PAD_TOP + plotHeight}
               stroke="rgba(255,255,255,0.22)"
               strokeWidth="1"
             />
@@ -217,6 +231,7 @@ export function MinutelyChart({
               d={linePath}
               fill="none"
               stroke={`url(#rainStroke-${animationKey})`}
+              pathLength={1000}
               strokeWidth="2.8"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -225,12 +240,12 @@ export function MinutelyChart({
 
             {/* X 轴时间刻度 */}
             {xTicks.map((t) => {
-              const x = PAD_LEFT + t.ratio * CHART_W;
+              const x = PAD_LEFT + t.ratio * plotWidth;
               return (
                 <text
                   key={t.label}
                   x={x}
-                  y={SVG_H - 6}
+                  y={height - 6}
                   textAnchor={
                     t.ratio === 0 ? 'start' : t.ratio === 1 ? 'end' : 'middle'
                   }
@@ -249,7 +264,7 @@ export function MinutelyChart({
                   x1={activePoint.x}
                   y1={PAD_TOP}
                   x2={activePoint.x}
-                  y2={PAD_TOP + CHART_H}
+                  y2={PAD_TOP + plotHeight}
                   stroke="rgba(255,255,255,0.45)"
                   strokeWidth="1"
                   strokeDasharray="3 3"
