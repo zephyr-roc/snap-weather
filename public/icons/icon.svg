@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d6fd6"/>
+      <stop offset="55%" stop-color="#3b9ef6"/>
+      <stop offset="100%" stop-color="#7ec8ff"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#fff4b8" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#ffd046" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#ffaa00" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sunCore" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffe873"/>
+      <stop offset="100%" stop-color="#ffb020"/>
+    </linearGradient>
+    <linearGradient id="cloud" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#dcedff" stop-opacity="0.92"/>
+    </linearGradient>
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#0b3b75" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#sky)"/>
+  <circle cx="316" cy="196" r="132" fill="url(#sunGlow)"/>
+  <circle cx="316" cy="196" r="82" fill="url(#sunCore)"/>
+  <g filter="url(#softShadow)">
+    <path d="M168 370h186c42 0 76-33 76-74 0-37-28-68-64-73-12-47-54-81-104-81-52 0-96 36-106 86-34 5-60 34-60 69 0 40 32 73 72 73z" fill="url(#cloud)"/>
+  </g>
+</svg>

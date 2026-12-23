@@ -1,0 +1,576 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Menu,
+  RefreshCw,
+  Settings,
+  AlertTriangle,
+  MapPin,
+  Sparkles,
+} from 'lucide-react';
+import type {
+  AppSettings,
+  CityItem,
+  DemoScenarioId,
+  TemperatureUnit,
+  WeatherData,
+} from '@/types/weather';
+import { DEFAULT_CITY } from '@/data/cities';
+import { createDemoWeather } from '@/data/mockWeather';
+import { fetchWeatherForCity } from '@/lib/caiyun';
+import { getBrowserPosition, reverseGeocode } from '@/lib/geocoding';
+import {
+  loadSavedCities,
+  loadSelectedCityId,
+  loadSettings,
+  saveCities,
+  saveSelectedCityId,
+  saveSettings,
+} from '@/lib/storage';
+import { formatTemp, formatUpdatedTime } from '@/utils/format';
+import { getSkyTheme } from '@/utils/skycon';
+import { SkyBackground } from './SkyBackground';
+import { CitySidebar } from './CitySidebar';
+import { MinutelyChart } from './MinutelyChart';
+import { HourlyForecast } from './HourlyForecast';
+import { DailyForecast } from './DailyForecast';
+import { LifeIndexGrid } from './LifeIndexGrid';
+import { MetricsBento } from './MetricsBento';
+import { SettingsModal } from './SettingsModal';
+import { InstallBanner } from './InstallBanner';
+import { GlassCard } from './GlassCard';
+
+interface WeatherAppProps {
+  initialCity: CityItem;
+  initialWeather: WeatherData;
+  initialUnit: TemperatureUnit;
+  initialScenario: DemoScenarioId;
+}
+
+function writeCookie(name: string, value: string, maxAgeDays = 365) {
+  if (typeof document === 'undefined') return;
+  const maxAge = maxAgeDays * 86400;
+  document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+}
+
+export function WeatherApp({
+  initialCity,
+  initialWeather,
+  initialUnit,
+  initialScenario,
+}: WeatherAppProps) {
+  const [hydrated, setHydrated] = useState(false);
+  const [cities, setCities] = useState<CityItem[]>([initialCity]);
+  const [activeCityId, setActiveCityId] = useState<string>(initialCity.id);
+  const [settings, setSettings] = useState<AppSettings>({
+    customToken: '',
+    unit: initialUnit,
+    demoScenario: initialScenario,
+  });
+  const [cityWeatherMap, setCityWeatherMap] = useState<Record<string, WeatherData>>(() => ({
+    [initialCity.id]: initialWeather,
+  }));
+  const [loading, setLoading] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [scrollY, setScrollY] = useState(0);
+  const mainRef = useRef<HTMLDivElement | null>(null);
+
+  const activeCity = useMemo(
+    () => cities.find((c) => c.id === activeCityId) ?? cities[0] ?? initialCity,
+    [cities, activeCityId, initialCity]
+  );
+
+  const activeWeather = useMemo(
+    () =>
+      cityWeatherMap[activeCity.id] ??
+      createDemoWeather(activeCity, settings.demoScenario),
+    [cityWeatherMap, activeCity, settings.demoScenario]
+  );
+
+  const theme = useMemo(
+    () => getSkyTheme(activeWeather.realtime.skycon, activeWeather.isNight),
+    [activeWeather.realtime.skycon, activeWeather.isNight]
+  );
+
+  // 同步当前城市/单位/场景到 Cookie，供下次 SSR 首屏直出使用
+  useEffect(() => {
+    if (!hydrated) return;
+    writeCookie(
+      'snap_city',
+      JSON.stringify({
+        id: activeCity.id,
+        name: activeCity.name,
+        region: activeCity.region,
+        lat: activeCity.lat,
+        lng: activeCity.lng,
+        isCurrentLocation: activeCity.isCurrentLocation,
+      })
+    );
+  }, [hydrated, activeCity]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    writeCookie('snap_unit', settings.unit);
+    writeCookie('snap_scenario', settings.demoScenario);
+  }, [hydrated, settings.unit, settings.demoScenario]);
+
+  // 注册 Service Worker 离线缓存
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // 忽略本地预览或非 HTTPS 环境注册失败
+    });
+  }, []);
+
+  // 动态同步状态栏 theme-color 与天空背景色
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme.metaColor);
+    }
+  }, [theme.metaColor]);
+
+  // 监听滚动实现 iOS 标志性折叠吸顶头部（使用 rAF 节流保证 60fps）
+  useEffect(() => {
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        setScrollY(window.scrollY || document.documentElement.scrollTop || 0);
+        ticking = false;
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const refreshCityWeather = useCallback(
+    async (city: CityItem, currentSettings: AppSettings) => {
+      setLoading(true);
+      const data = await fetchWeatherForCity(city, {
+        customToken: currentSettings.customToken,
+        demoScenario: currentSettings.demoScenario,
+      });
+      setCityWeatherMap((prev) => ({ ...prev, [city.id]: data }));
+      setLoading(false);
+    },
+    []
+  );
+
+  const locateCurrentCity = useCallback(
+    async (currentSettings: AppSettings, replaceIfEmpty: boolean) => {
+      setLocating(true);
+      try {
+        const pos = await getBrowserPosition();
+        const geoCity = await reverseGeocode(pos.lat, pos.lng);
+        setCities((prev) => {
+          const withoutOldGeo = prev.filter((c) => !c.isCurrentLocation);
+          const next = replaceIfEmpty ? [geoCity] : [geoCity, ...withoutOldGeo];
+          saveCities(next);
+          return next;
+        });
+        setActiveCityId(geoCity.id);
+        saveSelectedCityId(geoCity.id);
+        await refreshCityWeather(geoCity, currentSettings);
+      } catch {
+        if (replaceIfEmpty) {
+          saveCities([DEFAULT_CITY]);
+          await refreshCityWeather(DEFAULT_CITY, currentSettings);
+        }
+      } finally {
+        setLocating(false);
+      }
+    },
+    [refreshCityWeather]
+  );
+
+  // 初始化：优先保留 SSR 首屏数据零闪烁；再同步 localStorage 城市列表并在无订阅时触发定位
+  useEffect(() => {
+    const savedSettings = loadSettings();
+    const mergedSettings: AppSettings = {
+      customToken: savedSettings.customToken,
+      unit: savedSettings.unit || initialUnit,
+      demoScenario: savedSettings.demoScenario || initialScenario,
+    };
+    setSettings(mergedSettings);
+
+    const savedCities = loadSavedCities();
+    const savedSelected = loadSelectedCityId();
+    setHydrated(true);
+
+    if (savedCities.length > 0) {
+      setCities(savedCities);
+      const preferred =
+        savedCities.find((c) => c.id === savedSelected) ?? savedCities[0];
+      // 仅当用户本地保存了与 SSR 不同的城市或自定义了 Token 时才重新拉取
+      if (preferred.id !== initialCity.id) {
+        setActiveCityId(preferred.id);
+        void refreshCityWeather(preferred, mergedSettings);
+      } else if (mergedSettings.customToken) {
+        void refreshCityWeather(preferred, mergedSettings);
+      }
+      // 轻量预取侧栏其他订阅城市
+      savedCities
+        .filter((c) => c.id !== initialCity.id && c.id !== preferred.id)
+        .slice(0, 6)
+        .forEach((c) => {
+          void fetchWeatherForCity(c, {
+            customToken: mergedSettings.customToken,
+            demoScenario: mergedSettings.demoScenario,
+          }).then((data) => {
+            setCityWeatherMap((prev) => ({ ...prev, [c.id]: data }));
+          });
+        });
+    } else {
+      void locateCurrentCity(mergedSettings, true);
+    }
+  }, [initialCity.id, initialScenario, initialUnit, refreshCityWeather, locateCurrentCity]);
+
+  const handleSelectCity = (city: CityItem) => {
+    setActiveCityId(city.id);
+    saveSelectedCityId(city.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    void refreshCityWeather(city, settings);
+  };
+
+  const handleAddCity = (city: CityItem) => {
+    setCities((prev) => {
+      if (
+        prev.some(
+          (c) =>
+            c.id === city.id || (c.name === city.name && c.region === city.region)
+        )
+      ) {
+        return prev;
+      }
+      const next = [...prev, city];
+      saveCities(next);
+      return next;
+    });
+    handleSelectCity(city);
+  };
+
+  const handleRemoveCity = (id: string) => {
+    setCities((prev) => {
+      if (prev.length <= 1) return prev;
+      const next = prev.filter((c) => c.id !== id);
+      saveCities(next);
+      if (activeCityId === id) {
+        setActiveCityId(next[0].id);
+        saveSelectedCityId(next[0].id);
+        void refreshCityWeather(next[0], settings);
+      }
+      return next;
+    });
+  };
+
+  const handleSaveSettings = (next: AppSettings) => {
+    setSettings(next);
+    saveSettings(next);
+    cities.forEach((c) => {
+      void fetchWeatherForCity(c, {
+        customToken: next.customToken,
+        demoScenario: next.demoScenario,
+      }).then((data) => {
+        setCityWeatherMap((prev) => ({ ...prev, [c.id]: data }));
+      });
+    });
+  };
+
+  const handleChangeScenario = (scenarioId: DemoScenarioId) => {
+    const next = { ...settings, demoScenario: scenarioId };
+    setSettings(next);
+    saveSettings(next);
+    setCityWeatherMap((prev) => {
+      const updated = { ...prev };
+      cities.forEach((c) => {
+        updated[c.id] = createDemoWeather(c, scenarioId);
+      });
+      return updated;
+    });
+  };
+
+  // 计算 iOS 滚动折叠头部动画进度（0 -> 1）
+  const collapseProgress = Math.min(1, Math.max(0, (scrollY - 24) / 110));
+  const heroOpacity = Math.max(0, 1 - collapseProgress * 1.15);
+  const heroScale = 1 - collapseProgress * 0.14;
+  const heroTranslateY = -collapseProgress * 18;
+  const stickyOpacity = Math.min(1, Math.max(0, (collapseProgress - 0.35) / 0.65));
+
+  const today = activeWeather.daily[0];
+  const isDemo = activeWeather.source === 'demo';
+
+  return (
+    <div className="relative min-h-[100dvh] w-full text-white">
+      {/* 动态天空与气象粒子背景 */}
+      <SkyBackground
+        gradient={theme.gradient}
+        category={theme.category}
+        rainIntensity={activeWeather.minutely.peakIntensity}
+      />
+
+      <div className="relative z-10 flex min-h-[100dvh] w-full">
+        {/* 桌面侧栏 & 手机抽屉城市管理 */}
+        <CitySidebar
+          cities={cities}
+          activeCityId={activeCity.id}
+          cityWeatherMap={cityWeatherMap}
+          unit={settings.unit}
+          demoScenario={settings.demoScenario}
+          isDemoMode={isDemo}
+          locating={locating}
+          openMobile={mobileDrawerOpen}
+          onCloseMobile={() => setMobileDrawerOpen(false)}
+          onSelectCity={handleSelectCity}
+          onAddCity={handleAddCity}
+          onRemoveCity={handleRemoveCity}
+          onLocate={() => void locateCurrentCity(settings, false)}
+          onChangeScenario={handleChangeScenario}
+          onOpenSettings={() => {
+            setMobileDrawerOpen(false);
+            setSettingsOpen(true);
+          }}
+        />
+
+        {/* 主内容区域 */}
+        <main
+          ref={mainRef}
+          className="min-w-0 flex-1 pb-[max(5rem,calc(var(--safe-bottom)+2.5rem))]"
+        >
+          {/* iOS 标志性滚动折叠吸顶毛玻璃导航栏 */}
+          <header
+            className="pt-safe sticky top-0 z-30 transition-colors duration-300"
+            style={{
+              backgroundColor:
+                stickyOpacity > 0.05
+                  ? `rgba(12, 22, 40, ${(stickyOpacity * 0.42).toFixed(3)})`
+                  : 'transparent',
+              backdropFilter:
+                stickyOpacity > 0.05 ? `blur(${Math.round(stickyOpacity * 22)}px)` : 'none',
+              WebkitBackdropFilter:
+                stickyOpacity > 0.05 ? `blur(${Math.round(stickyOpacity * 22)}px)` : 'none',
+              borderBottom:
+                stickyOpacity > 0.4
+                  ? `1px solid rgba(255,255,255,${(stickyOpacity * 0.14).toFixed(3)})`
+                  : '1px solid transparent',
+            }}
+          >
+            <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMobileDrawerOpen(true)}
+                  className="rounded-full bg-white/12 p-2 text-white/90 backdrop-blur-md transition hover:bg-white/22 active:scale-95 lg:hidden"
+                  aria-label="打开城市列表"
+                >
+                  <Menu size={18} />
+                </button>
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/80 backdrop-blur-md"
+                  title={
+                    isDemo ? '未配置 Token 时自动使用内置演示数据' : '已连接彩云天气 v2.6'
+                  }
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      isDemo ? 'bg-amber-300' : 'bg-emerald-300'
+                    }`}
+                  />
+                  {isDemo ? '演示模式' : '彩云实时'}
+                </span>
+              </div>
+
+              {/* 紧凑态吸顶标题：城市 | 当前温度 | 天气 */}
+              <div
+                className="pointer-events-none flex items-center gap-2 text-sm font-medium text-white transition-transform duration-200"
+                style={{
+                  opacity: stickyOpacity,
+                  transform: `translate3d(0, ${(1 - stickyOpacity) * 8}px, 0)`,
+                }}
+              >
+                <span className="truncate font-semibold">{activeCity.name}</span>
+                <span className="text-white/40">|</span>
+                <span className="tabular-nums">
+                  {formatTemp(activeWeather.realtime.temperature, settings.unit)}
+                </span>
+                <span className="text-white/40">|</span>
+                <span className="text-white/85">{theme.label}</span>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void refreshCityWeather(activeCity, settings)}
+                  disabled={loading}
+                  className="rounded-full bg-white/12 p-2 text-white/90 backdrop-blur-md transition hover:bg-white/22 active:scale-95 disabled:opacity-50"
+                  title="刷新天气"
+                  aria-label="刷新天气"
+                >
+                  <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  className="rounded-full bg-white/12 p-2 text-white/90 backdrop-blur-md transition hover:bg-white/22 active:scale-95 lg:hidden"
+                  title="设置"
+                  aria-label="设置"
+                >
+                  <Settings size={16} />
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* 城市切换过渡容器 */}
+          <div
+            key={`${activeCity.id}-${activeWeather.demoScenario ?? 'live'}`}
+            className="animate-city-in mx-auto max-w-6xl space-y-4 px-4 sm:space-y-5 sm:px-6 lg:px-8"
+          >
+            {/* 顶部 Hero 区域（随滚动平滑缩放淡出） */}
+            <section
+              className="flex flex-col items-center pb-3 pt-4 text-center sm:pb-5 sm:pt-7 lg:items-start lg:text-left"
+              style={{
+                opacity: heroOpacity,
+                transform: `translate3d(0, ${heroTranslateY}px, 0) scale(${heroScale})`,
+                transformOrigin: 'top center',
+              }}
+            >
+              <div className="flex items-center gap-1.5 text-[28px] font-medium tracking-tight drop-shadow sm:text-[32px]">
+                {activeCity.isCurrentLocation && <MapPin size={22} className="text-sky-100" />}
+                <h1>{activeCity.name}</h1>
+              </div>
+
+              <div className="mt-1 flex items-start justify-center lg:items-baseline lg:gap-5">
+                <div className="pl-4 text-[82px] font-thin leading-none tracking-[-0.04em] tabular-nums drop-shadow-sm sm:text-[96px] lg:pl-0">
+                  {formatTemp(activeWeather.realtime.temperature, settings.unit)}
+                </div>
+                <div className="hidden flex-col items-start lg:flex">
+                  <span className="text-2xl font-medium text-white/95">{theme.label}</span>
+                  <span className="mt-1 text-sm text-white/75">
+                    {activeWeather.summaryKeypoint}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-1 text-[20px] font-medium text-white/95 lg:hidden">
+                {theme.label}
+              </div>
+
+              <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[15px] font-medium text-white/88 lg:justify-start">
+                <span>最高 {today ? formatTemp(today.maxTemp, settings.unit) : '--'}</span>
+                <span>最低 {today ? formatTemp(today.minTemp, settings.unit) : '--'}</span>
+                <span className="text-white/45">·</span>
+                <span className="text-white/78">
+                  体感 {formatTemp(activeWeather.realtime.apparentTemperature, settings.unit)}
+                </span>
+                <span className="text-white/45">·</span>
+                <span className="text-xs font-normal text-white/65">
+                  更新于 {hydrated ? formatUpdatedTime(activeWeather.updatedAt) : '--:--'}
+                </span>
+              </div>
+            </section>
+
+            {/* 天气预警横幅（有预警时显示） */}
+            {activeWeather.alerts.length > 0 && (
+              <GlassCard
+                tint="rgba(180, 83, 9, 0.34)"
+                className="flex items-start gap-3 border-amber-300/35 px-4 py-3.5"
+              >
+                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-400/25 text-amber-200">
+                  <AlertTriangle size={15} />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-amber-100">
+                      {activeWeather.alerts[0].title}
+                    </span>
+                    <span className="rounded-full bg-amber-300/20 px-2 py-0.5 text-[10.5px] font-medium text-amber-100">
+                      {activeWeather.alerts[0].status}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-amber-50/85">
+                    {activeWeather.alerts[0].description}
+                  </p>
+                </div>
+              </GlassCard>
+            )}
+
+            {/* 小米天气风格：分钟级降水预测（顶部醒目位置） */}
+            <MinutelyChart
+              minutely={activeWeather.minutely}
+              tint={theme.cardTint}
+              isDemo={isDemo}
+              onPreviewRain={() => handleChangeScenario('rainy')}
+              animationKey={`${activeCity.id}-${activeWeather.demoScenario ?? 'live'}`}
+            />
+
+            {/* 桌面端多列 Bento 网格 / 手机端单列纵向卡片流 */}
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+              <div className="space-y-4 xl:col-span-7">
+                <HourlyForecast
+                  hourly={activeWeather.hourly}
+                  unit={settings.unit}
+                  summary={activeWeather.summaryKeypoint}
+                  tint={theme.cardTint}
+                />
+                <DailyForecast
+                  daily={activeWeather.daily}
+                  currentTemp={activeWeather.realtime.temperature}
+                  unit={settings.unit}
+                  tint={theme.cardTint}
+                />
+              </div>
+
+              <div className="space-y-4 xl:col-span-5">
+                <LifeIndexGrid items={activeWeather.lifeIndex} tint={theme.cardTint} />
+                {isDemo && (
+                  <GlassCard
+                    tint={theme.cardTint}
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-xs text-white/75"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Sparkles size={14} className="shrink-0 text-sky-200" />
+                      <span>当前展示内置演示数据，配置彩云 Token 后切换实时天气</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(true)}
+                      className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 font-medium text-white transition hover:bg-white/25"
+                    >
+                      配置
+                    </button>
+                  </GlassCard>
+                )}
+              </div>
+            </div>
+
+            {/* 气象细节指标 Bento 网格 */}
+            <MetricsBento data={activeWeather} unit={settings.unit} tint={theme.cardTint} />
+
+            {/* 简洁页脚 */}
+            <footer className="pt-2 text-center text-[11.5px] text-white/48">
+              Snap Weather · SSR by vinext · Cloudflare Workers &amp; EdgeOne Ready · 彩云天气 API v2.6
+            </footer>
+          </div>
+        </main>
+      </div>
+
+      {/* 设置弹窗 */}
+      <SettingsModal
+        open={settingsOpen}
+        settings={settings}
+        isDemoMode={isDemo}
+        onClose={() => setSettingsOpen(false)}
+        onSave={handleSaveSettings}
+      />
+
+      {/* PWA 安装提示条 */}
+      <InstallBanner />
+    </div>
+  );
+}
