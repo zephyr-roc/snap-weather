@@ -178,7 +178,7 @@ test('server-rendered page discloses the backup and contains no keys', async () 
   const response = await request('/?lat=38&lng=121.4737');
   const html = await response.text();
   assert.equal(response.status, 200);
-  assert.match(html, /和风天气/);
+  assert.match(html, /实况与预报 · 和风天气（备用）/);
   assert.match(html, /测试预警/);
   assert.match(html, /预警来源/);
   assert.doesNotMatch(html, /test-(caiyun|qweather)-secret/);
@@ -333,4 +333,14 @@ test('only the digits occupy the centered temperature column, including frost an
   const fahrenheit = await (await request(path, { cookie: 'snap_unit=F' })).text();
   assert.match(fahrenheit, /data-temperature-digits[^>]*>10<\/span>/);
   assert.doesNotMatch(fahrenheit, /<span class="absolute right-full top-0">−<\/span>/);
+});
+
+test('the main toolbar keeps its controls without a provider badge', async () => {
+  const html = await (await request('/?lat=31.2&lng=121')).text();
+  const toolbar = html.match(/<main[^>]*>\s*<header[^>]*>([\s\S]*?)<\/header>/)?.[1];
+  assert.ok(toolbar);
+  assert.match(toolbar, /打开城市列表/);
+  assert.match(toolbar, /刷新天气/);
+  assert.doesNotMatch(toolbar, /彩云天气|和风天气|bg-emerald-300/);
+  assert.match(html, /实况与预报 · 彩云天气/);
 });

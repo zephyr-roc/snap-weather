@@ -306,7 +306,7 @@ export function WeatherApp({
   // 彩云常在摘要开头重复已经单独显示的天气状况。
   const forecastText = summary.replace(new RegExp(`^${theme.label}(?:[，,。]\\s*|$)`), '');
   const isDemo = activeWeather.source === 'demo';
-  const provider = isDemo ? '演示模式' : activeWeather.source === 'qweather' ? '和风天气' : '彩云天气';
+  const provider = activeWeather.source === 'qweather' ? '和风天气（备用）' : '彩云天气';
   const hasNowcast = activeWeather.minutely.source === 'qweather';
   const credits = [...new Set([
     ...(activeWeather.attributions ?? []), ...(activeWeather.minutely.attributions ?? []),
@@ -368,7 +368,7 @@ export function WeatherApp({
             }}
           >
             <div className="mx-auto grid h-14 max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-4 sm:grid-cols-[1fr_44%_1fr] sm:px-6 lg:px-8">
-              <div className="relative flex items-center gap-2">
+              <div className="flex items-center">
                 <button
                   type="button"
                   onClick={() => setMobileDrawerOpen(true)}
@@ -377,21 +377,6 @@ export function WeatherApp({
                 >
                   <Menu size={18} />
                 </button>
-                <span
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/80 backdrop-blur-md max-sm:absolute max-sm:left-full max-sm:ml-2 ${
-                    stickyOpacity > 0 ? 'max-sm:invisible' : ''
-                  }`}
-                  title={
-                    isDemo ? '当前显示模拟天气' : `实况与预报由${provider}提供`
-                  }
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isDemo ? 'bg-amber-300' : 'bg-emerald-300'
-                    }`}
-                  />
-                  {provider}{activeWeather.source === 'qweather' && ' · 备用'}
-                </span>
               </div>
 
               {/* 紧凑态吸顶标题：城市 | 当前温度 | 天气 */}
