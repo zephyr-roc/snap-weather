@@ -3,7 +3,7 @@ import { createDemoWeather } from '@/data/mockWeather';
 
 export async function fetchWeatherForCity(
   city: CityItem,
-  options: { customToken?: string; demoScenario: DemoScenarioId }
+  options: { brief?: boolean; customToken?: string; demoScenario: DemoScenarioId }
 ): Promise<WeatherData> {
   const apiBase =
     (typeof process !== 'undefined' ? process.env?.NEXT_PUBLIC_WEATHER_API_URL : undefined) ||
@@ -16,6 +16,7 @@ export async function fetchWeatherForCity(
     scenario: options.demoScenario,
   });
 
+  if (options.brief) params.set('brief', '1');
   const headers: HeadersInit = {};
   if (options.customToken?.trim()) {
     headers['x-caiyun-token'] = options.customToken.trim();

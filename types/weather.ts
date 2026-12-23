@@ -62,33 +62,41 @@ export interface DailyPoint {
   precipitationProb: number;
   sunrise: string;
   sunset: string;
-  aqi: number;
-  windSpeed: number;
-  humidity: number;
+  aqi?: number;
+  windSpeed?: number;
+  humidity?: number;
 }
 
 export interface MinutelyData {
+  source: 'qweather' | 'demo' | 'unavailable';
+  intervalMinutes: 1 | 5;
+  startTime?: string;
+  types?: string[];
+  attributions?: string[];
+  unavailableReason?: string;
   description: string;
+  // Equivalent intensity in mm/h, sampled once per interval.
   precipitation2h: number[];
   probability: number[];
   summaryStartText: string;
-  hasRain: boolean;
-  peakIntensity: number;
+  hasRain: boolean | null;
+  peakIntensity: number | null;
   firstRainMinute: number | null;
 }
 
 export interface AirQualityData {
   aqi: number;
   description: string;
-  pm25: number;
-  pm10: number;
-  o3: number;
-  no2: number;
+  pm25?: number;
+  pm10?: number;
+  o3?: number;
+  no2?: number;
 }
 
 export interface WeatherData {
   city: CityItem;
-  source: 'caiyun' | 'demo';
+  source: 'caiyun' | 'qweather' | 'demo';
+  attributions?: string[];
   demoScenario?: DemoScenarioId;
   fallbackReason?: string;
   updatedAt: string;
@@ -108,7 +116,7 @@ export interface WeatherData {
     dewPoint: number;
     precipitationIntensity: number;
   };
-  airQuality: AirQualityData;
+  airQuality: AirQualityData | null;
   minutely: MinutelyData;
   hourly: HourlyPoint[];
   daily: DailyPoint[];

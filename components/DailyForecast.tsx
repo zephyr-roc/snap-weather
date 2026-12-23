@@ -20,13 +20,13 @@ export function DailyForecast({ daily, currentTemp, unit, tint }: DailyForecastP
   const span = Math.max(1, weekMax - weekMin);
 
   return (
-    <GlassCard tint={tint} className="p-4 sm:p-5">
+    <GlassCard tint={tint} className="daily-card flex flex-col p-4 sm:p-5">
       <div className="mb-2 flex items-center gap-2 border-b border-white/12 pb-2.5 text-[13px] font-medium text-white/75">
         <CalendarDays size={14} />
-        <span>7 日天气预报</span>
+        <span>{daily.length} 日天气预报</span>
       </div>
 
-      <div className="divide-y divide-white/10">
+      <div className="grid flex-1 auto-rows-fr divide-y divide-white/10">
         {daily.map((day, idx) => {
           const leftPct = ((day.minTemp - weekMin) / span) * 100;
           const widthPct = Math.max(10, ((day.maxTemp - day.minTemp) / span) * 100);
@@ -38,7 +38,7 @@ export function DailyForecast({ daily, currentTemp, unit, tint }: DailyForecastP
           return (
             <div
               key={day.date}
-              className="flex items-center gap-3 py-2.5 text-sm sm:gap-4"
+              className="flex items-center gap-2 py-2.5 text-sm sm:gap-4"
             >
               <div className="w-12 shrink-0">
                 <div className={`font-medium ${idx === 0 ? 'text-white' : 'text-white/90'}`}>

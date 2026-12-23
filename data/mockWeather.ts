@@ -540,6 +540,8 @@ export function createDemoWeather(
       no2: 22,
     },
     minutely: {
+      source: 'demo',
+      intervalMinutes: 1,
       description: c.minutelyDesc,
       precipitation2h: c.precip2h,
       probability: [0.35, 0.72, 0.65, 0.3],

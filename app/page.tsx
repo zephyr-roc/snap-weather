@@ -59,7 +59,7 @@ export default async function HomePage({ searchParams }: PageProps) {
 
   // 优先级：URL 经纬度 > URL 城市名 > Cookie 上次选中城市 > 默认城市
   let initialCity: CityItem | null = null;
-  if (Number.isFinite(latParam) && Number.isFinite(lngParam) && getParam(params, 'lat') !== '') {
+  if (Number.isFinite(latParam) && Number.isFinite(lngParam) && getParam(params, 'lat').trim() && getParam(params, 'lng').trim() && Math.abs(latParam) <= 90 && Math.abs(lngParam) <= 180) {
     initialCity = {
       id: `url-${latParam.toFixed(2)}-${lngParam.toFixed(2)}`,
       name: nameParam || '当前位置',

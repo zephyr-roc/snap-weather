@@ -36,7 +36,7 @@ import { MinutelyChart } from './MinutelyChart';
 import { HourlyForecast } from './HourlyForecast';
 import { DailyForecast } from './DailyForecast';
 import { LifeIndexGrid } from './LifeIndexGrid';
-import { MetricsBento } from './MetricsBento';
+import { AirQualityCard, MetricsBento } from './MetricsBento';
 import { SettingsModal } from './SettingsModal';
 import { InstallBanner } from './InstallBanner';
 import { GlassCard } from './GlassCard';
@@ -220,10 +220,11 @@ export function WeatherApp({
         .slice(0, 6)
         .forEach((c) => {
           void fetchWeatherForCity(c, {
+            brief: true,
             customToken: mergedSettings.customToken,
             demoScenario: mergedSettings.demoScenario,
           }).then((data) => {
-            setCityWeatherMap((prev) => ({ ...prev, [c.id]: data }));
+            setCityWeatherMap((prev) => prev[c.id] ? prev : { ...prev, [c.id]: data });
           });
         });
     } else {
@@ -272,14 +273,9 @@ export function WeatherApp({
   const handleSaveSettings = (next: AppSettings) => {
     setSettings(next);
     saveSettings(next);
-    cities.forEach((c) => {
-      void fetchWeatherForCity(c, {
-        customToken: next.customToken,
-        demoScenario: next.demoScenario,
-      }).then((data) => {
-        setCityWeatherMap((prev) => ({ ...prev, [c.id]: data }));
-      });
-    });
+    if (next.customToken !== settings.customToken || next.demoScenario !== settings.demoScenario) {
+      void refreshCityWeather(activeCity, next);
+    }
   };
 
   const handleChangeScenario = (scenarioId: DemoScenarioId) => {
@@ -304,6 +300,11 @@ export function WeatherApp({
 
   const today = activeWeather.daily[0];
   const isDemo = activeWeather.source === 'demo';
+  const provider = isDemo ? '演示模式' : activeWeather.source === 'qweather' ? '和风天气' : '彩云天气';
+  const hasNowcast = activeWeather.minutely.source === 'qweather';
+  const credits = [...new Set([
+    ...(activeWeather.attributions ?? []), ...(activeWeather.minutely.attributions ?? []),
+  ])];
 
   return (
     <div className="relative min-h-[100dvh] w-full text-white">
@@ -311,7 +312,7 @@ export function WeatherApp({
       <SkyBackground
         gradient={theme.gradient}
         category={theme.category}
-        rainIntensity={activeWeather.minutely.peakIntensity}
+        rainIntensity={activeWeather.minutely.peakIntensity ?? activeWeather.realtime.precipitationIntensity}
       />
 
       <div className="relative z-10 flex min-h-[100dvh] w-full">
@@ -340,7 +341,7 @@ export function WeatherApp({
         {/* 主内容区域 */}
         <main
           ref={mainRef}
-          className="min-w-0 flex-1 pb-[max(5rem,calc(var(--safe-bottom)+2.5rem))]"
+          className="min-w-0 flex-1 lg:ml-[var(--city-panel-width)] pb-[max(5rem,calc(var(--safe-bottom)+2.5rem))]"
         >
           {/* iOS 标志性滚动折叠吸顶毛玻璃导航栏 */}
           <header
@@ -373,7 +374,7 @@ export function WeatherApp({
                 <span
                   className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/80 backdrop-blur-md"
                   title={
-                    isDemo ? '未配置 Token 时自动使用内置演示数据' : '已连接彩云天气 v2.6'
+                    isDemo ? '当前显示模拟天气' : `实况与预报由${provider}提供`
                   }
                 >
                   <span
@@ -381,13 +382,13 @@ export function WeatherApp({
                       isDemo ? 'bg-amber-300' : 'bg-emerald-300'
                     }`}
                   />
-                  {isDemo ? '演示模式' : '彩云实时'}
+                  {provider}{activeWeather.source === 'qweather' && ' · 备用'}
                 </span>
               </div>
 
               {/* 紧凑态吸顶标题：城市 | 当前温度 | 天气 */}
               <div
-                className="pointer-events-none flex items-center gap-2 text-sm font-medium text-white transition-transform duration-200"
+                className="pointer-events-none flex min-w-0 items-center gap-2 text-sm font-medium text-white transition-transform duration-200"
                 style={{
                   opacity: stickyOpacity,
                   transform: `translate3d(0, ${(1 - stickyOpacity) * 8}px, 0)`,
@@ -429,11 +430,11 @@ export function WeatherApp({
           {/* 城市切换过渡容器 */}
           <div
             key={`${activeCity.id}-${activeWeather.demoScenario ?? 'live'}`}
-            className="animate-city-in mx-auto max-w-6xl space-y-4 px-4 sm:space-y-5 sm:px-6 lg:px-8"
+            className="animate-city-in mx-auto max-w-6xl space-y-4 px-4 sm:px-6 lg:px-8"
           >
             {/* 顶部 Hero 区域（随滚动平滑缩放淡出） */}
             <section
-              className="flex flex-col items-center pb-3 pt-4 text-center sm:pb-5 sm:pt-7 lg:items-start lg:text-left"
+              className="flex flex-col items-center pb-3 pt-4 text-center sm:pb-5 sm:pt-7 lg:items-center"
               style={{
                 opacity: heroOpacity,
                 transform: `translate3d(0, ${heroTranslateY}px, 0) scale(${heroScale})`,
@@ -494,7 +495,7 @@ export function WeatherApp({
                     </span>
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-amber-50/85">
-                    {activeWeather.alerts[0].description}
+                    {activeWeather.alerts[0].source && `${activeWeather.alerts[0].source} · `}{activeWeather.alerts[0].description}
                   </p>
                 </div>
               </GlassCard>
@@ -509,25 +510,24 @@ export function WeatherApp({
               animationKey={`${activeCity.id}-${activeWeather.demoScenario ?? 'live'}`}
             />
 
-            {/* 桌面端多列 Bento 网格 / 手机端单列纵向卡片流 */}
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-              <div className="space-y-4 xl:col-span-7">
-                <HourlyForecast
-                  hourly={activeWeather.hourly}
-                  unit={settings.unit}
-                  summary={activeWeather.summaryKeypoint}
-                  tint={theme.cardTint}
-                />
-                <DailyForecast
-                  daily={activeWeather.daily}
-                  currentTemp={activeWeather.realtime.temperature}
-                  unit={settings.unit}
-                  tint={theme.cardTint}
-                />
-              </div>
+            <div className="forecast-pair">
+              <AirQualityCard data={activeWeather} tint={theme.cardTint} />
+              {activeWeather.hourly.length > 0 ? (
+                <HourlyForecast hourly={activeWeather.hourly} unit={settings.unit}
+                  summary={activeWeather.summaryKeypoint} tint={theme.cardTint} />
+              ) : <GlassCard className="p-4">逐小时预报暂不可用</GlassCard>}
+            </div>
 
-              <div className="space-y-4 xl:col-span-5">
+            <div className="forecast-pair" data-long={activeWeather.daily.length > 4}>
+              {activeWeather.daily.length > 0 ? (
+                <DailyForecast daily={activeWeather.daily} currentTemp={activeWeather.realtime.temperature}
+                  unit={settings.unit} tint={theme.cardTint} />
+              ) : <GlassCard className="p-4">每日预报暂不可用</GlassCard>}
+              {activeWeather.lifeIndex.length > 0 && (
                 <LifeIndexGrid items={activeWeather.lifeIndex} tint={theme.cardTint} />
+              )}
+            </div>
+
                 {isDemo && (
                   <GlassCard
                     tint={theme.cardTint}
@@ -535,7 +535,7 @@ export function WeatherApp({
                   >
                     <div className="flex items-center gap-2">
                       <Sparkles size={14} className="shrink-0 text-sky-200" />
-                      <span>当前展示内置演示数据，配置彩云 Token 后切换实时天气</span>
+                      <span>当前为演示数据，请检查天气服务配置或稍后刷新</span>
                     </div>
                     <button
                       type="button"
@@ -546,15 +546,14 @@ export function WeatherApp({
                     </button>
                   </GlassCard>
                 )}
-              </div>
-            </div>
 
             {/* 气象细节指标 Bento 网格 */}
             <MetricsBento data={activeWeather} unit={settings.unit} tint={theme.cardTint} />
 
             {/* 简洁页脚 */}
-            <footer className="pt-2 text-center text-[11.5px] text-white/48">
-              Snap Weather · SSR by vinext · Cloudflare Workers &amp; EdgeOne Ready · 彩云天气 API v2.6
+            <footer className="pt-2 text-center text-xs leading-relaxed text-white/80">
+              {isDemo ? '演示数据 · 不代表实际天气' : `实况与预报 · ${provider}${hasNowcast ? '　短时降水 · 和风天气' : ''}`}
+              {credits.map(entry => <div className="break-words" key={entry}>{entry}</div>)}
             </footer>
           </div>
         </main>

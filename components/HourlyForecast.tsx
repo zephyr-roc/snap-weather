@@ -19,16 +19,16 @@ export function HourlyForecast({ hourly, unit, summary, tint }: HourlyForecastPr
   const items = hourly.slice(0, range);
 
   return (
-    <GlassCard tint={tint} className="overflow-hidden p-4 sm:p-5">
+    <GlassCard tint={tint} className="flex min-w-0 flex-col justify-center overflow-hidden p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/12 pb-2.5">
         <div className="flex items-center gap-2 text-[13px] font-medium text-white/75">
           <Clock size={14} />
           <span>逐小时预报</span>
-          <span className="hidden text-white/50 sm:inline">· {summary}</span>
+          <span className="hidden max-w-52 truncate text-white/60 xl:inline">· {summary}</span>
         </div>
 
-        <div className="inline-flex rounded-full bg-white/10 p-0.5 text-[11px] font-medium">
-          {[24, 48].map((h) => (
+        <div className="inline-flex shrink-0 rounded-full bg-white/10 p-0.5 text-[11px] font-medium">
+          {hourly.length > 24 && [24, 48].map((h) => (
             <button
               key={h}
               type="button"

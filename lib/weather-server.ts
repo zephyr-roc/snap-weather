@@ -4,11 +4,14 @@ import type {
   DemoScenarioId,
   HourlyPoint,
   LifeIndexItem,
+  MinutelyData,
   WeatherAlert,
   WeatherData,
 } from '@/types/weather';
 import { createDemoWeather } from '@/data/mockWeather';
 import { getDayLabel, getShortDate } from '@/utils/format';
+
+import { fetchBackup, fetchRain, qweatherConfig, unavailable } from './qweather';
 
 const CAIYUN_API_BASE = 'https://api.caiyunapp.com/v2.6';
 
@@ -50,12 +53,6 @@ export interface CaiyunApiPayload {
         comfort?: { index?: number; desc?: string };
       };
     };
-    minutely?: {
-      description?: string;
-      precipitation_2h?: number[];
-      precipitation?: number[];
-      probability?: number[];
-    };
     hourly?: {
       description?: string;
       temperature?: Array<{ datetime: string; value: number }>;
@@ -87,7 +84,7 @@ export interface CaiyunApiPayload {
 function buildLifeIndex(
   payload: CaiyunApiPayload,
   windSpeed: number,
-  hasRain: boolean,
+  hasRain: boolean | null,
   uvDesc: string
 ): LifeIndexItem[] {
   const dailyIdx = payload.result?.daily?.life_index;
@@ -100,14 +97,14 @@ function buildLifeIndex(
   const ultraviolet = dailyIdx?.ultraviolet?.[0];
   const comfort = dailyIdx?.comfort?.[0];
 
-  const outdoorLevel = hasRain
+  const outdoorLevel = hasRain === null ? '请查看实况' : hasRain
     ? '较不宜'
     : windSpeed > 28
       ? '较不宜'
       : (rtUv?.index ?? 0) >= 8
         ? '注意防晒'
         : '适宜';
-  const outdoorAdvice = hasRain
+  const outdoorAdvice = hasRain === null ? '暂时没有短时降水数据，请结合当地天气安排运动。' : hasRain
     ? '近期有降水且路面湿滑，建议转为室内健身或力量训练。'
     : windSpeed > 28
       ? '室外阵风较大，户外跑步或骑行请注意防风与安全。'
@@ -139,7 +136,7 @@ function buildLifeIndex(
       level: carWashing?.desc ?? '较适宜',
       summary: carWashing?.desc ?? '参考未来降水',
       advice: `洗车指数为「${carWashing?.desc ?? '较适宜'}」，${
-        hasRain ? '未来 2 小时有降水，建议暂缓洗车。' : '天气条件较稳定，可按需安排洗车。'
+        hasRain === null ? '短时降水数据暂不可用。' : hasRain ? '未来 2 小时有降水，建议暂缓洗车。' : '天气条件较稳定，可按需安排洗车。'
       }`,
     },
     {
@@ -147,7 +144,7 @@ function buildLifeIndex(
       label: '运动',
       index: hasRain ? '3' : '1',
       level: outdoorLevel,
-      summary: hasRain ? '推荐室内运动' : '宜户外锻炼',
+      summary: outdoorLevel,
       advice: outdoorAdvice,
     },
     {
@@ -169,30 +166,19 @@ function buildLifeIndex(
   ];
 }
 
-export function parseCaiyunPayload(city: CityItem, payload: CaiyunApiPayload): WeatherData {
+export function parseCaiyunPayload(city: CityItem, payload: CaiyunApiPayload, minutely: MinutelyData): WeatherData {
   const res = payload.result ?? {};
   const rt = res.realtime ?? {};
-  const minutely = res.minutely ?? {};
   const hourlyRaw = res.hourly ?? {};
   const dailyRaw = res.daily ?? {};
 
-  const precip2h =
-    Array.isArray(minutely.precipitation_2h) && minutely.precipitation_2h.length > 0
-      ? minutely.precipitation_2h
-      : Array.isArray(minutely.precipitation)
-        ? minutely.precipitation
-        : Array.from({ length: 120 }, () => 0);
-
-  const firstRainIdx = precip2h.findIndex((v) => v >= 0.03);
-  const peakIntensity = Math.max(...precip2h, 0);
-  const hasRain = peakIntensity >= 0.03;
-
-  const currentHour = new Date().getHours();
-  const isNight = Boolean(rt.skycon?.includes('NIGHT')) || currentHour < 6 || currentHour >= 19;
+  const localTime = hourlyRaw.temperature?.[0]?.datetime?.slice(11, 16);
+  const astro = dailyRaw.astro?.[0];
+  const isNight = rt.skycon?.endsWith('_NIGHT') || (!rt.skycon?.endsWith('_DAY') && !!localTime &&
+    (localTime < (astro?.sunrise?.time || '06:00') || localTime >= (astro?.sunset?.time || '19:00')));
 
   const hourly: HourlyPoint[] = (hourlyRaw.temperature ?? []).slice(0, 48).map((item, idx) => {
-    const dt = new Date(item.datetime);
-    const label = idx === 0 ? '现在' : `${String(dt.getHours()).padStart(2, '0')}:00`;
+    const label = idx === 0 ? '现在' : item.datetime.slice(11, 16);
     const rawProb = hourlyRaw.precipitation?.[idx]?.probability ?? 0;
     return {
       time: item.datetime,
@@ -235,6 +221,7 @@ export function parseCaiyunPayload(city: CityItem, payload: CaiyunApiPayload): W
 
   const windSpeed = rt.wind?.speed ?? 0;
   const uvDesc = rt.life_index?.ultraviolet?.desc ?? '弱';
+  const air = rt.air_quality;
   const temp = rt.temperature ?? 20;
   const humidity = rt.humidity ?? 0.5;
 
@@ -260,33 +247,16 @@ export function parseCaiyunPayload(city: CityItem, payload: CaiyunApiPayload): W
       dewPoint: Number((temp - (1 - humidity) * 18).toFixed(1)),
       precipitationIntensity: rt.precipitation?.local?.intensity ?? 0,
     },
-    airQuality: {
-      aqi: Math.round(rt.air_quality?.aqi?.chn ?? 40),
-      description: rt.air_quality?.description?.chn ?? '优',
-      pm25: Math.round(rt.air_quality?.pm25 ?? 18),
-      pm10: Math.round(rt.air_quality?.pm10 ?? 32),
-      o3: Math.round(rt.air_quality?.o3 ?? 50),
-      no2: Math.round(rt.air_quality?.no2 ?? 20),
-    },
-    minutely: {
-      description:
-        minutely.description || (hasRain ? '未来 2 小时有降水过程' : '未来 2 小时无降水'),
-      precipitation2h: precip2h.slice(0, 120),
-      probability: minutely.probability ?? [],
-      summaryStartText:
-        firstRainIdx === -1
-          ? '未来 2 小时无降水'
-          : firstRainIdx === 0
-            ? '正在降水'
-            : `${firstRainIdx} 分钟后开始降水`,
-      hasRain,
-      peakIntensity,
-      firstRainMinute: firstRainIdx === -1 ? null : firstRainIdx,
-    },
+    airQuality: air && typeof air.aqi?.chn === 'number' ? {
+      aqi: Math.round(air.aqi.chn),
+      description: air.description?.chn ?? '',
+      pm25: air.pm25, pm10: air.pm10, o3: air.o3, no2: air.no2,
+    } : null,
+    minutely,
     hourly,
     daily,
     alerts,
-    lifeIndex: buildLifeIndex(payload, windSpeed, hasRain, uvDesc),
+    lifeIndex: buildLifeIndex(payload, windSpeed, minutely.hasRain, uvDesc),
     summaryKeypoint: res.forecast_keypoint || hourlyRaw.description || '祝您出行愉快。',
   };
 }
@@ -295,36 +265,52 @@ export async function fetchWeatherServer(
   city: CityItem,
   options: {
     tokenOverride?: string;
+    brief?: boolean;
     demoScenario?: DemoScenarioId;
   } = {}
 ): Promise<WeatherData> {
   const demoScenario: DemoScenarioId = options.demoScenario ?? 'rainy';
-  const serverToken =
-    (typeof process !== 'undefined' ? process.env?.CAIYUN_TOKEN : '') ||
-    (typeof process !== 'undefined' ? process.env?.NEXT_PUBLIC_CAIYUN_TOKEN : '') ||
-    '';
-  const token = (options.tokenOverride?.trim() || serverToken || '').trim();
-
-  if (!token) {
-    return createDemoWeather(city, demoScenario, 'missing_token');
+  const token = options.tokenOverride?.trim() || process.env.CAIYUN_TOKEN?.trim()
+    || process.env.NEXT_PUBLIC_CAIYUN_TOKEN?.trim(); // Existing deployments only; prefer CAIYUN_TOKEN.
+  const brief = options.brief === true;
+  const config = qweatherConfig();
+  if (!Number.isFinite(city.lat) || Math.abs(city.lat) > 90 ||
+      !Number.isFinite(city.lng) || Math.abs(city.lng) > 180) {
+    return createDemoWeather(city, demoScenario, 'invalid_coordinates');
   }
 
-  const upstreamUrl = `${CAIYUN_API_BASE}/${encodeURIComponent(token)}/${city.lng.toFixed(4)},${city.lat.toFixed(4)}/weather.json?alert=true&dailysteps=7&hourlysteps=48&lang=zh_CN`;
-
-  try {
-    const res = await fetch(upstreamUrl, {
-      headers: { Accept: 'application/json' },
-      next: { revalidate: 300 },
-    });
-    if (!res.ok) {
-      return createDemoWeather(city, demoScenario, `upstream_${res.status}`);
+  // Run the nowcast independently. A missing enterprise-only Caiyun minutely block
+  // is normal and must never trigger another set of weather requests.
+  const rain = brief ? Promise.resolve(unavailable('not_requested')) : fetchRain(city, config);
+  let reason = 'missing_token';
+  if (token) {
+    const url = `${CAIYUN_API_BASE}/${encodeURIComponent(token)}/${city.lng.toFixed(4)},${city.lat.toFixed(4)}/weather.json?alert=true&dailysteps=7&hourlysteps=48&lang=zh_CN`;
+    try {
+      const response = await fetch(url, {
+        headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(3500),
+        redirect: 'error', ...(options.tokenOverride ? { cache: 'no-store' as const } : { next: { revalidate: 300 } }),
+      });
+      const payload = response.ok ? await response.json() as CaiyunApiPayload : null;
+      const result = payload?.result;
+      const day = result?.daily?.temperature?.[0];
+      const hour = result?.hourly?.temperature?.[0];
+      if (payload?.status === 'ok' && Number.isFinite(result?.realtime?.temperature) &&
+          (brief || (Number.isFinite(day?.min) && Number.isFinite(day?.max) && Number.isFinite(hour?.value)))) {
+        return parseCaiyunPayload(city, payload, await rain);
+      }
+      reason = response.ok ? 'caiyun_invalid_data' : `caiyun_http_${response.status}`;
+    } catch {
+      reason = 'caiyun_request_failed';
     }
-    const payload = (await res.json()) as CaiyunApiPayload;
-    if (!payload || payload.status !== 'ok') {
-      return createDemoWeather(city, demoScenario, payload?.error || 'api_error');
-    }
-    return parseCaiyunPayload(city, payload);
-  } catch {
-    return createDemoWeather(city, demoScenario, 'network_error');
   }
+
+  if (config) {
+    try {
+      const backup = await fetchBackup(city, config, reason, brief);
+      return { ...backup, minutely: await rain };
+    } catch {
+      reason = 'weather_providers_unavailable';
+    }
+  }
+  return createDemoWeather(city, demoScenario, reason);
 }

@@ -16,7 +16,7 @@
   - 城市切换淡入微滑、分钟级降水 SVG 路径绘制动画（draw-in）及悬停/拖动光点反馈、生活指数弹窗与抽屉弹簧曲线。
   - 监听 `visibilitychange` 后台自动暂停粒子动画，并完整支持 `prefers-reduced-motion: reduce`。
 - **小米天气特色功能**：
-  - **2 小时分钟级降水预测**：平滑 SVG 面积曲线、`现在 / 30分 / 1小时 / 1.5小时 / 2小时` 刻度、`小雨 / 中雨 / 大雨` 强度分层线与自然语言摘要。无降水时支持一键预览降水场景。
+  - **2 小时短时降水预测**：和风天气提供每 5 分钟累计降水量，图表按实际预报时段标注，滑动查看累计量和折算强度。
   - **6 大生活建议指数**：穿衣、感冒、洗车、运动、紫外线、舒适度，支持点击弹出详情建议。
 - **全屏响应式 PWA**：
   - 支持 `manifest.webmanifest`、`display: standalone`、`apple-mobile-web-app-capable`、`viewport-fit=cover` 安全区适配、自定义 `sw.js` 离线缓存与 Chromium/iOS Safari 安装引导。
@@ -24,12 +24,12 @@
 
 ## 本地开发
 
-> 环境要求：**Node.js >= 22**
+> 环境要求：**Node.js 22.12+ 或 24.x**
 
 ```bash
 npm install
 cp .env.example .env.local
-# 可选：在 .env.local 中填入 CAIYUN_TOKEN；留空将自动进入内置演示模式（默认展示 18 分钟后小雨场景）
+# 在 .env.local 中配置下方三个服务端变量，不配置时使用演示数据
 npm run dev
 ```
 
@@ -40,8 +40,17 @@ npm run dev
 | 变量名 | 作用域 | 说明 |
 | --- | --- | --- |
 | `CAIYUN_TOKEN` | 服务端（推荐） | 彩云天气 API v2.6 Token（在 [彩云天气开放平台](https://dashboard.caiyunapp.com/) 申请），仅服务端使用，不暴露给前端 |
-| `NEXT_PUBLIC_CAIYUN_TOKEN` | 可选兜底 | 若平台仅提供公开变量时使用，一般不推荐 |
-| `NEXT_PUBLIC_WEATHER_API_URL` | 可选 | 自定义天气代理地址，默认同源 `/api/weather` |
+| `QWEATHER_API_HOST` | 服务端 | [和风控制台](https://console.qweather.com/) → 设置 → API Host，形如 `xxxxxxxx.xy.qweatherapi.com` |
+| `QWEATHER_API_KEY` | 服务端 | 和风项目下创建的 API KEY（通过 `X-QW-Api-Key` 请求头发送） |
+| `NEXT_PUBLIC_WEATHER_API_URL` | 可选 | 默认使用同源 `/api/weather` |
+
+### 数据源与故障切换
+
+- 正常时采用彩云 v2.6 综合接口的实况、逐小时、每日、预警、空气质量和生活指数。预报天数随套餐而定。和风只请求 [未来两小时降水](https://dev.qweather.com/docs/api/minutely/minutely-precipitation/)，范围为中国，24 段，每段 5 分钟。图表中的 mm/h 为 5 分钟累计毫米数 × 12。
+- 彩云未配置、超时、HTTP 失败、返回异常或缺少关键预报时，自动改用和风实况、小时、每日、生活指数、空气质量及预警。后续请求仍优先尝试彩云。单项和风数据失败时保留其余可用数据，常规天气两端都不可用时明确标出「演示模式」。
+- 检查 `/api/weather?lat=31.23&lng=121.47` 的 `source`（`caiyun` / `qweather` / `demo`）和 `minutely.source`（`qweather` / `unavailable` / `demo`）。降水接口失败或缺少时间点时 `hasRain` 为 `null`，不代表无雨。
+- 和风按项目实际用量计费，参见[官方价格](https://dev.qweather.com/docs/finance/pricing/)。常规主视图冷请求会调用 1 次和风，全面切换时最多 7 次。降水按两位小数经纬度在单实例内缓存 5 分钟，侧栏预取跳过降水。建议为公开站点配置限流和用量提醒。请勿把密钥放在 `NEXT_PUBLIC_*`。
+- 运行 `npm ci && npm test` 会先生成 vinext 构建产物，再用模拟上游测试 SSR 与 API 路由，不使用真实密钥。
 
 此外，应用右上角「设置」弹窗支持临时在本地 `localStorage` 配置 Token（通过请求头 `x-caiyun-token` 转发给同源 `/api/weather` 代理）。
 
@@ -57,6 +66,8 @@ npm run build
 
 # 2. 在 Cloudflare 控制台或命令行设置服务端 Secret（不要提交到 Git）
 npx cf workers secret put CAIYUN_TOKEN
+npx cf workers secret put QWEATHER_API_HOST
+npx cf workers secret put QWEATHER_API_KEY
 
 # 3. 部署
 npm run deploy
@@ -67,10 +78,10 @@ npm run deploy
 仓库已内置 `edgeone.json` 与 `build:edgeone` 脚本（通过 `DEPLOY_TARGET=edgeone` 切换为通用 vinext SSR 构建）：
 
 1. 在 EdgeOne Pages 控制台关联 `zephyr-roc/snap-weather` 仓库。
-2. Node.js 版本选择 `22.x`。
+2. Node.js 版本建议选择 `22.21.1`。
 3. 构建命令填写：`npm run build:edgeone`
-4. 环境变量中添加：`CAIYUN_TOKEN`（你的彩云天气 Token）。
-5. 触发部署即可同时托管静态资源（`public/sw.js`、`manifest.webmanifest`、图标）与 `/api/weather`、`/` SSR 路由。
+4. 配置三个服务端变量 `CAIYUN_TOKEN`、`QWEATHER_API_HOST` 和 `QWEATHER_API_KEY`。
+5. 这是通用 vinext 构建，需由运行环境托管 `dist/client` 和 `dist/server`，仅上传静态目录无法运行 SSR 和 API。发布后请检查首页及 `/api/weather` 返回值。
 
 ## 目录结构
 
@@ -105,6 +116,7 @@ snap-weather/
 │   ├── caiyun.ts               # 客户端请求封装（走同源 /api/weather）
 │   ├── geocoding.ts            # 浏览器定位与搜索
 │   ├── storage.ts              # localStorage 读写
+│   ├── qweather.ts             # 和风短时降水及备用天气服务
 │   └── weather-server.ts       # SSR 与 API 复用的彩云 v2.6 请求与解析
 ├── public/
 │   ├── icons/                  # SVG / PNG-192 / PNG-512 / apple-touch-icon

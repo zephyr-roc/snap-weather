@@ -3,7 +3,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { CloudRain, Umbrella, Sparkles } from 'lucide-react';
 import type { MinutelyData } from '@/types/weather';
-import { getPrecipIntensityLabel } from '@/utils/format';
 import { GlassCard } from './GlassCard';
 
 interface MinutelyChartProps {
@@ -46,35 +45,24 @@ export function MinutelyChart({
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  const series = useMemo(() => {
-    const raw = minutely.precipitation2h.length > 0 ? minutely.precipitation2h : new Array(120).fill(0);
-    // 采样为 41 个点（每 3 分钟一个点），保证曲线顺滑且 SVG 节点轻量
-    const step = Math.max(1, Math.floor((raw.length - 1) / 40));
-    const sampled: Array<{ minute: number; value: number }> = [];
-    for (let i = 0; i < raw.length; i += step) {
-      sampled.push({ minute: i, value: raw[i] });
-    }
-    if (sampled[sampled.length - 1]?.minute !== raw.length - 1) {
-      sampled.push({ minute: raw.length - 1, value: raw[raw.length - 1] });
-    }
-    return sampled;
-  }, [minutely.precipitation2h]);
+  const live = minutely.source === 'qweather';
+  const step = minutely.intervalMinutes;
+  const clock = (offset: number) => {
+    const time = minutely.startTime?.slice(11, 16);
+    if (!time) return offset === 0 ? '现在' : `${offset}分`;
+    const [h, m] = time.split(':').map(Number);
+    const minutes = h * 60 + m + offset;
+    return [Math.floor(minutes / 60) % 24, minutes % 60].map(v => String(v).padStart(2, '0')).join(':');
+  };
 
-  const maxY = useMemo(() => {
-    const peak = Math.max(...series.map((p) => p.value), 0.55);
-    return Math.max(0.75, peak * 1.15);
-  }, [series]);
-
-  const coords = useMemo(
-    () =>
-      series.map((p, idx) => ({
-        x: PAD_LEFT + (idx / Math.max(1, series.length - 1)) * CHART_W,
-        y: PAD_TOP + CHART_H - Math.min(1, p.value / maxY) * CHART_H,
-        minute: p.minute,
-        value: p.value,
-      })),
-    [series, maxY]
-  );
+  const maxY = Math.max(0.1, (minutely.peakIntensity ?? 0) * 1.15);
+  const coords = useMemo(() => minutely.precipitation2h.map((value, i) => ({
+    x: PAD_LEFT + ((i + 0.5) * step / 120) * CHART_W,
+    y: PAD_TOP + CHART_H - (value / maxY) * CHART_H,
+    minute: i * step,
+    value,
+    kind: minutely.types?.[i] === 'snow' ? '降雪' : '降水',
+  })), [minutely, step, maxY]);
 
   const linePath = useMemo(() => buildSmoothPath(coords), [coords]);
   const areaPath = useMemo(() => {
@@ -85,19 +73,10 @@ export function MinutelyChart({
     return `${linePath} L ${last.x.toFixed(1)} ${baseline} L ${first.x.toFixed(1)} ${baseline} Z`;
   }, [linePath, coords]);
 
-  const refLevels = [
-    { label: '小雨', value: 0.14 },
-    { label: '中雨', value: 0.35 },
-    { label: '大雨', value: 0.6 },
-  ];
-
-  const xTicks = [
-    { label: '现在', ratio: 0 },
-    { label: '30分', ratio: 0.25 },
-    { label: '1小时', ratio: 0.5 },
-    { label: '1.5小时', ratio: 0.75 },
-    { label: '2小时', ratio: 1 },
-  ];
+  const refLevels = [0.25, 0.5, 0.75, 1].map(ratio => ({
+    value: ratio * maxY, label: (ratio * maxY).toFixed(maxY < 1 ? 2 : 1),
+  }));
+  const xTicks = [0, 30, 60, 90, 120].map(minute => ({ label: clock(minute), ratio: minute / 120 }));
 
   const updatePointer = (clientX: number) => {
     const svg = svgRef.current;
@@ -105,7 +84,7 @@ export function MinutelyChart({
     const rect = svg.getBoundingClientRect();
     const relX = ((clientX - rect.left) / rect.width) * SVG_W;
     const ratio = Math.max(0, Math.min(1, (relX - PAD_LEFT) / CHART_W));
-    const idx = Math.round(ratio * (coords.length - 1));
+    const idx = Math.min(coords.length - 1, Math.floor(ratio * coords.length));
     setHoverIdx(idx);
   };
 
@@ -119,9 +98,9 @@ export function MinutelyChart({
             {minutely.hasRain ? <CloudRain size={15} /> : <Umbrella size={15} />}
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-[13px] font-medium tracking-wide text-white/75">
-                分钟级降水预报
+                短时降水预报{live ? ' · 和风天气 · 每 5 分钟' : isDemo ? ' · 演示' : ''}
               </h2>
               {minutely.hasRain && (
                 <span className="rounded-full bg-sky-400/25 px-2 py-0.5 text-[11px] font-medium text-sky-100">
@@ -153,24 +132,25 @@ export function MinutelyChart({
           <div className="mb-1 flex h-5 items-center justify-end text-xs text-sky-100/90">
             {activePoint ? (
               <span className="rounded-full bg-white/15 px-2.5 py-0.5 backdrop-blur-md">
-                {activePoint.minute === 0 ? '现在' : `${activePoint.minute} 分钟后`} ·{' '}
-                <strong>{getPrecipIntensityLabel(activePoint.value)}</strong>（
-                {activePoint.value.toFixed(2)} mm/h）
+                {clock(activePoint.minute)}–{clock(activePoint.minute + step)} · {activePoint.kind}{' '}
+                <strong>{(activePoint.value * step / 60).toFixed(live ? 2 : 3)} mm</strong>
+                {' '}（{activePoint.value.toFixed(2)} mm/h）
               </span>
             ) : (
-              <span className="text-white/50">滑动曲线查看每分钟降水强度</span>
+              <span className="text-white/50">降水强度 mm/h · 滑动查看每 {step} 分钟累计量</span>
             )}
           </div>
 
           <svg
             ref={svgRef}
+            preserveAspectRatio="none"
             viewBox={`0 0 ${SVG_W} ${SVG_H}`}
             className="h-[146px] w-full touch-pan-y overflow-visible sm:h-[160px]"
             onPointerMove={(e) => updatePointer(e.clientX)}
             onPointerDown={(e) => updatePointer(e.clientX)}
             onPointerLeave={() => setHoverIdx(null)}
             role="img"
-            aria-label="未来 2 小时分钟级降水预报曲线"
+            aria-label="未来 2 小时短时降水预报曲线"
           >
             <defs>
               <linearGradient id={`rainFill-${animationKey}`} x1="0" y1="0" x2="0" y2="1">
@@ -185,7 +165,7 @@ export function MinutelyChart({
               </linearGradient>
             </defs>
 
-            {/* 降水强度分层参考线（小雨/中雨/大雨） */}
+            {/* 降水强度参考线（mm/h） */}
             {refLevels.map((lvl) => {
               const y = PAD_TOP + CHART_H - Math.min(1, lvl.value / maxY) * CHART_H;
               if (y < PAD_TOP - 2 || y > PAD_TOP + CHART_H) return null;
@@ -292,12 +272,9 @@ export function MinutelyChart({
             )}
           </svg>
         </div>
-      ) : (
-        <div className="flex items-center justify-between rounded-2xl bg-white/8 px-4 py-3 text-sm text-white/75">
-          <span>未来 2 小时无降水，天空状况平稳，适合放心出行。</span>
-          <span className="shrink-0 pl-3 text-xs text-white/50">0.00 mm/h</span>
-        </div>
-      )}
+      ) : live ? (
+        <p className="text-xs text-white/75">{clock(0)}–{clock(120)} · 累计降水 0 mm</p>
+      ) : null}
     </GlassCard>
   );
 }

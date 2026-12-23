@@ -1,4 +1,4 @@
-const CACHE_NAME = 'snap-weather-v1';
+const CACHE_NAME = 'snap-weather-v2';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -34,6 +34,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+
+  // Never replay expired nowcasts or persist requests with personal credentials.
+  if (url.pathname === '/api/weather' || request.headers.has('x-caiyun-token')) return;
 
   // API requests: Network-first with graceful cache fallback
   if (url.pathname.startsWith('/api/')) {

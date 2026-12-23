@@ -45,13 +45,13 @@ export function LifeIndexGrid({ items, tint }: LifeIndexGridProps) {
 
   return (
     <>
-      <GlassCard tint={tint} className="p-4 sm:p-5">
+      <GlassCard tint={tint} className="life-card flex flex-col p-4 sm:p-5">
         <div className="mb-3 flex items-center justify-between border-b border-white/12 pb-2.5">
           <span className="text-[13px] font-medium text-white/75">生活建议指数</span>
           <span className="text-[11px] text-white/50">点击查看详情</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        <div className="life-tiles">
           {items.map((item) => {
             const Icon = ICON_MAP[item.key];
             return (
@@ -59,7 +59,7 @@ export function LifeIndexGrid({ items, tint }: LifeIndexGridProps) {
                 key={item.key}
                 type="button"
                 onClick={() => setSelected(item)}
-                className="liquid-glass-interactive group flex flex-col items-start rounded-2xl border border-white/12 bg-white/8 p-3 text-left transition hover:bg-white/14"
+                className="liquid-glass-interactive group flex min-w-0 flex-col items-start justify-center rounded-2xl border border-white/12 bg-white/8 p-3 text-left transition hover:bg-white/14"
               >
                 <div className="flex w-full items-center justify-between gap-2">
                   <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-white/12 text-white/90 transition-transform duration-300 group-hover:scale-105">
@@ -74,7 +74,7 @@ export function LifeIndexGrid({ items, tint }: LifeIndexGridProps) {
                   </span>
                 </div>
                 <div className="mt-2.5 text-[14px] font-semibold text-white">{item.label}</div>
-                <div className="mt-0.5 line-clamp-1 text-[12px] text-white/68">
+                <div className="mt-0.5 w-full truncate text-[12px] text-white/68">
                   {item.summary}
                 </div>
               </button>

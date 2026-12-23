@@ -76,7 +76,7 @@ export function SettingsModal({ open, settings, isDemoMode, onClose, onSave }: S
               className="w-full rounded-2xl border border-white/15 bg-white/10 px-3.5 py-2.5 text-sm text-white placeholder-white/40 outline-none transition focus:border-sky-300/60 focus:bg-white/14"
             />
             <p className="mt-1.5 text-[11.5px] leading-relaxed text-white/55">
-              仅保存在本地 <code className="rounded bg-white/10 px-1">localStorage</code>，通过请求头转发给同源 <code className="rounded bg-white/10 px-1">/api/weather</code> 代理，避免 CORS 问题。生产环境更推荐在 Cloudflare Workers 配置 <code className="rounded bg-white/10 px-1">CAIYUN_TOKEN</code> 服务端变量。
+              仅保存在本地 <code className="rounded bg-white/10 px-1">localStorage</code>，通过请求头转发给同源 <code className="rounded bg-white/10 px-1">/api/weather</code> 代理，避免 CORS 问题。短时降水和备用天气来自和风天气，密钥由服务端配置。
             </p>
           </div>
 

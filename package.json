@@ -12,6 +12,7 @@
     "build": "vite build",
     "build:edgeone": "node scripts/build-edgeone.mjs",
     "start": "vite preview",
+    "test": "npm run build:edgeone && node --test tests/weather.test.mjs",
     "typecheck": "tsc --noEmit",
     "deploy": "vinext-cloudflare deploy"
   },

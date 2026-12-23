@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  --city-panel-width: clamp(254px, 20vw, 292px);
   --spring-ios: cubic-bezier(0.22, 1, 0.36, 1);
   --spring-bounce: cubic-bezier(0.34, 1.4, 0.64, 1);
   --lightning-pulse: 0;
@@ -16,7 +17,7 @@ body {
   min-height: 100dvh;
   margin: 0;
   padding: 0;
-  overflow-x: hidden;
+  overflow-x: clip;
   background: #0f1f36;
   color: #ffffff;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
@@ -91,7 +92,7 @@ body {
 }
 
 .animate-city-in {
-  animation: cityFadeIn 0.48s var(--spring-ios) both;
+  animation: cityFadeIn 0.48s var(--spring-ios) backwards;
 }
 
 @keyframes drawPath {
@@ -194,4 +195,84 @@ body {
   .liquid-glass-interactive {
     transition: none !important;
   }
+}
+
+/* The panel stays anchored to the viewport. Only its list has a scroll area. */
+html.city-drawer-open, html.city-drawer-open body { overflow: hidden; }
+.city-panel {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(13, 32, 56, .66);
+  border-right: 1px solid rgb(255 255 255 / .16);
+  backdrop-filter: blur(32px) saturate(1.25);
+  -webkit-backdrop-filter: blur(32px) saturate(1.25);
+}
+.city-list {
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff40 transparent;
+  margin-inline: -4px;
+  padding: 3px 4px;
+}
+.city-tile {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 104px;
+  padding: 10px 12px;
+  border-radius: 15px;
+  overflow: hidden;
+  background-color: #ffffff12;
+  box-shadow: inset 0 0 0 1px #ffffff1a;
+  text-align: left;
+  text-shadow: 0 1px 5px #12243e7d;
+  cursor: pointer;
+}
+.city-tile > span { width: 100%; }
+.city-tile::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 62% 17%, #ffffff35, transparent 50%),
+    linear-gradient(0deg, #0b203d70, transparent 80%);
+}
+.city-tile[data-weather="clear-day"]::before {
+  background: radial-gradient(circle at 69% 30%, #fff5be99, transparent 30%), linear-gradient(0deg, #10305570, transparent);
+}
+.city-tile[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #ffffffae, 0 0 0 2px #ffffff28; }
+.city-tile:hover { filter: brightness(1.08); }
+.city-tile:focus-visible { outline: 2px solid white; }
+@media (hover: hover) {
+  .city-delete { opacity: 0; }
+  .city-row:is(:hover, :focus-within) .city-delete { opacity: 1; }
+}
+@media (max-height: 480px) { .city-scenarios { display: none; } }
+
+/* Stretch each row independently, even with short forecasts or missing data. */
+.forecast-pair, .metrics-grid, .life-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.forecast-pair > .liquid-glass { flex: 1 1 100%; min-width: 0; }
+.metrics-grid > .liquid-glass { flex: 1 1 calc(50% - .5rem); min-width: 0; }
+.life-tiles { flex: 1; gap: .625rem; }
+.life-tiles > button { flex: 1 1 calc(50% - .3125rem); }
+@media (min-width: 40rem) {
+  .metrics-grid > .liquid-glass { flex-basis: calc((100% - 2rem) / 3); }
+  .life-tiles > button { flex-basis: calc((100% - 1.25rem) / 3); }
+}
+@media (min-width: 51rem) and (max-width: 63.999rem), (min-width: 71rem) {
+  .forecast-pair { flex-wrap: nowrap; }
+  .forecast-pair > .liquid-glass { flex: 1 1 0; }
+  .forecast-pair > .air-card { flex: 0 0 34%; }
+  .forecast-pair > .daily-card { flex-grow: 1.16; }
+  .forecast-pair[data-long="true"] .life-tiles > button { flex-basis: calc(50% - .3125rem); }
+}
+@media (max-width: 359px) {
+  .metrics-grid > .liquid-glass, .life-tiles > button { flex-basis: 100%; }
 }
