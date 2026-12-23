@@ -2,6 +2,7 @@
 
 :root {
   --loading-sky: #c7e2f7;
+  --loading-horizon: #e7f2fb;
   --city-panel-width: clamp(254px, 20vw, 292px);
   --spring-ios: cubic-bezier(0.22, 1, 0.36, 1);
   --spring-bounce: cubic-bezier(0.34, 1.4, 0.64, 1);
@@ -19,13 +20,21 @@ body {
   margin: 0;
   padding: 0;
   overflow-x: clip;
-  background: var(--loading-sky);
+  background: var(--sky-horizon, var(--loading-horizon));
   color: #ffffff;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
     "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Leave the scrolling content at 100dvh. Only the sky extends under Safari's toolbar. */
+.weather-sky {
+  position: fixed;
+  inset: 0 0 auto;
+  min-height: 100vh;
+  height: calc(100lvh + env(safe-area-max-inset-bottom, var(--safe-bottom)));
 }
 
 /* Liquid Glass card surface (iOS / macOS Weather inspired) */
@@ -286,7 +295,7 @@ html:has(.life-detail[open]), body:has(.life-detail[open]) { overflow: hidden; }
 
 .weather-loading {
   color: #193b59;
-  background: linear-gradient(165deg, var(--loading-sky), #e7f2fb);
+  background: linear-gradient(165deg, var(--loading-sky), var(--loading-horizon));
 }
 .loading-sidebar {
   border-right: 1px solid #ffffff80;
@@ -297,10 +306,9 @@ html:has(.life-detail[open]), body:has(.life-detail[open]) { overflow: hidden; }
   background: #ffffff66;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --loading-sky: #0f2038; }
+  :root { --loading-sky: #0f2038; --loading-horizon: #304d70; }
   .weather-loading {
     color: #edf5ff;
-    background: linear-gradient(165deg, var(--loading-sky), #304d70);
   }
   .loading-sidebar {
     border-color: #ffffff26;

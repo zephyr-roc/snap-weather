@@ -334,6 +334,25 @@ test('SSR streams a styled city shell before the provider responds', { timeout: 
   assert.doesNotMatch(html, /test-(caiyun|qweather)-secret/);
 });
 
+test('the sky covers the large viewport while weather controls retain their safe area', async () => {
+  for (const [lat, skycon] of [[28.14, 'LIGHT_RAIN'], [28.15, 'CLEAR_NIGHT']]) {
+    errors['/v2.6/'] = {
+      ...caiyun, result: { ...caiyun.result, realtime: { temperature: 19, skycon } },
+    };
+    const html = await (await request('/?lat=' + lat + '&lng=121')).text();
+    assert.match(html, /<meta name="viewport"[^>]*viewport-fit=cover/);
+    const rules = html.match(/\.weather-sky\s*\{([^}]*)\}/)?.[1] ?? '';
+    assert.match(rules, /100lvh/);
+    assert.match(rules, /position:\s*fixed/);
+    const sky = html.match(/<div class="weather-sky [\s\S]*?<canvas[^>]*>/)?.[0];
+    assert.ok(sky);
+    const horizon = sky.match(/(#[a-f0-9]{6}) 100%\)/i)?.[1];
+    assert.ok(horizon && sky.includes('--sky-horizon:' + horizon));
+    assert.match(sky, /<canvas class="[^"]*h-full w-full/);
+    assert.match(html, /<main[^>]*var\(--safe-bottom\)/);
+  }
+});
+
 test('SSR offers an operable all-details button and individually accessible suggestions', async () => {
   const html = await (await request('/?lat=25&lng=121')).text();
   assert.match(html, /<button[^>]*aria-haspopup="dialog"[^>]*>查看全部详情/);

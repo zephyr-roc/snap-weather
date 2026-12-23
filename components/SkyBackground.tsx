@@ -31,6 +31,8 @@ interface Flake {
 export function SkyBackground({ gradient, category, rainIntensity }: SkyBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const flashOverlayRef = useRef<HTMLDivElement | null>(null);
+  // Safari can sample the document itself beyond the fixed layer. Match the last sky stop.
+  const horizon = gradient.match(/(#[\da-f]{6})\s+100%\)$/i)?.[1];
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -40,26 +42,16 @@ export function SkyBackground({ gradient, category, rainIntensity }: SkyBackgrou
 
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     let prefersReduced = motionQuery.matches;
-    const onMotionChange = (e: MediaQueryListEvent) => {
-      prefersReduced = e.matches;
+    // CSS owns the sky size. The visible window can be shorter when the URL bar expands.
+    let width = Math.max(1, canvas.clientWidth);
+    let height = Math.max(1, canvas.clientHeight);
+    const sizeBitmap = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.ceil(width * dpr);
+      canvas.height = Math.ceil(height * dpr);
+      ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     };
-    motionQuery.addEventListener('change', onMotionChange);
-
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize();
-    window.addEventListener('resize', resize);
+    sizeBitmap();
 
     const isRain = category === 'rain' || category === 'thunder';
     const isThunder = category === 'thunder';
@@ -107,16 +99,15 @@ export function SkyBackground({ gradient, category, rainIntensity }: SkyBackgrou
     let lightningAlpha = 0;
     let lastTime = performance.now();
 
-    const onVisibility = () => {
+    const redraw = () => {
+      cancelAnimationFrame(rafId);
       isHidden = document.hidden;
-      if (!isHidden && !prefersReduced) {
+      prefersReduced = motionQuery.matches;
+      if (!isHidden) {
         lastTime = performance.now();
         rafId = requestAnimationFrame(render);
-      } else {
-        cancelAnimationFrame(rafId);
       }
     };
-    document.addEventListener('visibilitychange', onVisibility);
 
     const setLightningPulse = (val: number) => {
       document.documentElement.style.setProperty('--lightning-pulse', val.toFixed(3));
@@ -210,25 +201,41 @@ export function SkyBackground({ gradient, category, rainIntensity }: SkyBackgrou
       }
     };
 
-    if (!isHidden) {
-      rafId = requestAnimationFrame(render);
-    }
+    const observer = new ResizeObserver(() => {
+      const nextWidth = canvas.clientWidth;
+      const nextHeight = canvas.clientHeight;
+      if (!nextWidth || !nextHeight || (width === nextWidth && height === nextHeight)) return;
+      // Keep particles spread across the sky immediately after a rotation.
+      for (const particle of [...drops, ...flakes, ...stars]) {
+        particle.x *= nextWidth / width;
+        particle.y *= nextHeight / height;
+      }
+      width = nextWidth;
+      height = nextHeight;
+      sizeBitmap();
+      redraw();
+    });
+    observer.observe(canvas);
+    document.addEventListener('visibilitychange', redraw);
+    motionQuery.addEventListener('change', redraw);
+    redraw();
 
     return () => {
       cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
-      document.removeEventListener('visibilitychange', onVisibility);
-      motionQuery.removeEventListener('change', onMotionChange);
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', redraw);
+      motionQuery.removeEventListener('change', redraw);
       setLightningPulse(0);
     };
   }, [category, rainIntensity]);
 
   return (
     <div
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden transition-[background] duration-1000 ease-out"
+      className="weather-sky pointer-events-none z-0 overflow-hidden transition-[background] duration-1000 ease-out"
       style={{ background: gradient }}
       aria-hidden="true"
     >
+      {horizon && <style>{`:root{--sky-horizon:${horizon}}`}</style>}
       {/* 晴天柔和日光光晕 / 夜间氛围光 */}
       {category === 'clear-day' && (
         <>
