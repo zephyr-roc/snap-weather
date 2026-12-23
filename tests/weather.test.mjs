@@ -1,6 +1,7 @@
 // Exercise the actual vinext API and SSR output without hitting billable providers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { onForeground } from '../lib/foreground.ts';
 
 process.env.CAIYUN_TOKEN = 'test-caiyun-secret';
 process.env.QWEATHER_API_HOST = 'test.xy.qweatherapi.com';
@@ -99,6 +100,43 @@ const weather = async (lat, suffix = '') => {
 test.beforeEach(() => {
   calls.length = 0;
   errors = {};
+});
+
+test('only one refresh per foreground return, including Safari history and offline restores', () => {
+  const view = new EventTarget();
+  view.document = Object.assign(new EventTarget(), { hidden: false });
+  view.navigator = { onLine: true };
+  const show = () => view.dispatchEvent(new Event('pageshow'));
+  const visibility = (hidden) => {
+    view.document.hidden = hidden;
+    view.document.dispatchEvent(new Event('visibilitychange'));
+  };
+  let count = 0;
+  const stop = onForeground(view, () => count++);
+  show();
+  visibility(false);
+  assert.equal(count, 0);
+  visibility(true);
+  visibility(false);
+  show();
+  assert.equal(count, 1);
+  view.dispatchEvent(new Event('pagehide'));
+  show();
+  visibility(false);
+  assert.equal(count, 2);
+
+  visibility(true);
+  view.navigator.onLine = false;
+  visibility(false);
+  assert.equal(count, 2);
+  view.navigator.onLine = true;
+  view.dispatchEvent(new Event('online'));
+  view.dispatchEvent(new Event('online'));
+  assert.equal(count, 3);
+  stop();
+  visibility(true);
+  visibility(false);
+  assert.equal(count, 3);
 });
 
 test('normal path uses Caiyun plus exactly one QWeather request, and reuses rain for nearby coordinates', async () => {

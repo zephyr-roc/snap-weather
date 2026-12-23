@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
   Menu,
   RefreshCw,
@@ -18,6 +18,7 @@ import type {
 } from '@/types/weather';
 import { createDemoWeather } from '@/data/mockWeather';
 import { fetchWeatherForCity } from '@/lib/caiyun';
+import { onForeground } from '@/lib/foreground';
 import { getBrowserPosition, reverseGeocode } from '@/lib/geocoding';
 import {
   loadSavedCities,
@@ -149,17 +150,36 @@ export function WeatherApp({
   }, []);
 
   const refreshCityWeather = useCallback(
-    async (city: CityItem, currentSettings: AppSettings) => {
+    async (city: CityItem, currentSettings: AppSettings, reason: 'default' | 'resume' = 'default') => {
       setLoading(true);
-      const data = await fetchWeatherForCity(city, {
-        customToken: currentSettings.customToken,
-        demoScenario: currentSettings.demoScenario,
-      });
-      setCityWeatherMap((prev) => ({ ...prev, [city.id]: data }));
-      setLoading(false);
+      try {
+        const data = await fetchWeatherForCity(city, {
+          customToken: currentSettings.customToken,
+          demoScenario: currentSettings.demoScenario,
+        });
+        // 切回前台时网络可能还在恢复，保留上一次的真实天气和更新时间。
+        setCityWeatherMap((prev) => {
+          const previous = prev[city.id];
+          if (reason === 'resume' && data.source === 'demo' && previous && previous.source !== 'demo') {
+            return prev;
+          }
+          return { ...prev, [city.id]: data };
+        });
+      } finally {
+        setLoading(false);
+      }
     },
     []
   );
+
+  const refreshOnResume = useEffectEvent(() => {
+    if (!loading) void refreshCityWeather(activeCity, settings, 'resume');
+  });
+
+  useEffect(() => {
+    if (!hydrated) return;
+    return onForeground(window, () => refreshOnResume());
+  }, [hydrated]);
 
   const locateCurrentCity = useCallback(
     async (currentSettings: AppSettings, replaceIfEmpty: boolean) => {

@@ -23,7 +23,10 @@ export async function fetchWeatherForCity(
   }
 
   try {
-    const res = await fetch(`${apiBase}?${params.toString()}`, { headers });
+    const res = await fetch(`${apiBase}?${params.toString()}`, {
+      headers,
+      cache: options.brief ? 'default' : 'no-cache',
+    });
     if (!res.ok) {
       return createDemoWeather(city, options.demoScenario, `HTTP ${res.status}`);
     }
