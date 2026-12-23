@@ -344,3 +344,17 @@ test('the main toolbar keeps its controls without a provider badge', async () =>
   assert.doesNotMatch(toolbar, /彩云天气|和风天气|bg-emerald-300/);
   assert.match(html, /实况与预报 · 彩云天气/);
 });
+
+test('today’s marker can extend outside the temperature track at either endpoint', async () => {
+  for (const [temperature, percent] of [[14, 0], [19, 50], [24, 100]]) {
+    errors['/v2.6/'] = {
+      ...caiyun,
+      result: { ...caiyun.result, realtime: { temperature, skycon: 'CLEAR_DAY' } },
+    };
+    const html = await (await request('/?lat=' + temperature + '.53&lng=121')).text();
+    const track = html.match(/<div class="([^"]*h-1\.5 [^"]*)"><div [^>]*linear-gradient[^>]*><\/div><span [^>]*style="left:([\d.]+)%"/);
+    assert.ok(track);
+    assert.match(track[1], /\boverflow-visible\b/);
+    assert.equal(Number(track[2]), percent);
+  }
+});

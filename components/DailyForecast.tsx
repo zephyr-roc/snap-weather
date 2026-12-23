@@ -60,7 +60,8 @@ export function DailyForecast({ daily, currentTemp, unit, tint }: DailyForecastP
                 <span className="w-8 text-right text-[14px] tabular-nums text-white/65">
                   {formatTemp(day.minTemp, unit)}
                 </span>
-                <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
+                {/* 圆点比温度条高，在两端还会超出半个直径。 */}
+                <div className="relative h-1.5 flex-1 overflow-visible rounded-full bg-white/15">
                   <div
                     className="absolute inset-y-0 rounded-full"
                     style={{
