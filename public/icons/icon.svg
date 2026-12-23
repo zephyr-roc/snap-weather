@@ -2,9 +2,24 @@
   <title>Snap Weather</title>
   <defs>
     <linearGradient id="sky" x2="0" y2="1">
-      <stop stop-color="#3997de"/>
-      <stop offset=".48" stop-color="#2077c6"/>
-      <stop offset="1" stop-color="#104dab"/>
+      <stop stop-color="#359ae5"/>
+      <stop offset=".48" stop-color="#1675d5"/>
+      <stop offset="1" stop-color="#064db7"/>
+    </linearGradient>
+    <linearGradient id="sun" x1=".28" y1="0" x2=".62" y2=".8">
+      <stop stop-color="#fff6b1"/>
+      <stop offset=".32" stop-color="#ffe371"/>
+      <stop offset="1" stop-color="#ffac55"/>
+    </linearGradient>
+    <radialGradient id="sunlight" gradientUnits="userSpaceOnUse" cx="382" cy="590" r="270">
+      <stop stop-color="#fff1ba"/>
+      <stop offset=".32" stop-color="#ffe4b1" stop-opacity=".94"/>
+      <stop offset="1" stop-color="#ffddb4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="reflection" gradientUnits="userSpaceOnUse" x1="180" y1="0" x2="780" y2="0">
+      <stop stop-color="#fff4cf"/>
+      <stop offset=".4" stop-color="#fffdd9"/>
+      <stop offset="1" stop-color="#ffebc6" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="glass" x1=".38" y1="0" x2=".54" y2="1">
       <stop stop-color="#f2faff"/>
@@ -28,11 +43,18 @@
     </filter>
   </defs>
   <rect width="1254" height="1254" fill="url(#sky)"/>
-  <use href="#cloud" transform="translate(0 39)" fill="#003c92" opacity=".5" filter="url(#depth)"/>
-  <use href="#cloud" fill="url(#glass)"/>
-  <g clip-path="url(#mask)">
-    <path d="M150 735C225 580 419 618 605 735S888 880 1100 929H150Z" fill="url(#veil)"/>
-    <path d="M485 472Q543 389 634 369Q566 414 485 472M283 574Q339 496 403 505Z" fill="#fff" opacity=".5"/>
+  <circle cx="426" cy="480" r="176" fill="#ffe591" opacity=".6" filter="url(#depth)"/>
+  <circle cx="426" cy="480" r="176" fill="url(#sun)" stroke="#fff7ce" stroke-width="5"/>
+  <path d="M288 411Q328 326 420 319Q349 341 288 411Z" fill="#fff" opacity=".67"/>
+  <g transform="translate(0 11)">
+    <use href="#cloud" transform="translate(0 39)" fill="#003c92" opacity=".5" filter="url(#depth)"/>
+    <use href="#cloud" fill="url(#glass)"/>
+    <use href="#cloud" fill="url(#sunlight)"/>
+    <g clip-path="url(#mask)">
+      <path d="M150 735C225 580 419 618 605 735S888 880 1100 929H150Z" fill="url(#veil)"/>
+      <path d="M150 735C225 580 419 618 605 735S888 880 1100 929" stroke="url(#reflection)" stroke-width="9"/>
+      <path d="M485 472Q543 389 634 369Q566 414 485 472M283 574Q339 496 403 505Z" fill="#fff" opacity=".5"/>
+    </g>
+    <use href="#cloud" stroke="url(#rim)" stroke-width="6"/>
   </g>
-  <use href="#cloud" stroke="url(#rim)" stroke-width="6"/>
 </svg>
