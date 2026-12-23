@@ -282,3 +282,10 @@ html:has(.life-detail[open]), body:has(.life-detail[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .life-detail[open] { animation: none; }
 }
+
+.weather-loading {
+  background: linear-gradient(165deg, #285584, #6496be);
+}
+@media (prefers-color-scheme: dark) {
+  .weather-loading { background: linear-gradient(165deg, #0f2038, #304d70); }
+}

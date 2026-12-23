@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+import { WeatherLoading } from '@/components/WeatherLoading';
 import { cookies } from 'next/headers';
 import type { CityItem, DemoScenarioId, TemperatureUnit } from '@/types/weather';
 import { DEFAULT_CITY, POPULAR_CITIES } from '@/data/cities';
@@ -82,17 +84,25 @@ export default async function HomePage({ searchParams }: PageProps) {
     initialCity = DEFAULT_CITY;
   }
 
-  // 服务端 SSR 直接拉取天气数据（保护 CAIYUN_TOKEN 不暴露给浏览器，避免首屏闪烁）
-  const initialWeather = await fetchWeatherServer(initialCity, {
-    demoScenario: initialScenario,
-  });
+  return (
+    <Suspense fallback={<WeatherLoading city={initialCity.name} />}>
+      <WeatherPage city={initialCity} unit={initialUnit} scenario={initialScenario} />
+    </Suspense>
+  );
+}
 
+async function WeatherPage({ city, unit, scenario }: {
+  city: CityItem;
+  unit: TemperatureUnit;
+  scenario: DemoScenarioId;
+}) {
+  const weather = await fetchWeatherServer(city, { demoScenario: scenario });
   return (
     <WeatherApp
-      initialCity={initialCity}
-      initialWeather={initialWeather}
-      initialUnit={initialUnit}
-      initialScenario={initialScenario}
+      initialCity={city}
+      initialWeather={weather}
+      initialUnit={unit}
+      initialScenario={scenario}
     />
   );
 }

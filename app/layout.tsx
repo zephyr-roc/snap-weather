@@ -34,7 +34,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" style={{ backgroundColor: "#0f2038" }}>
       <body className="antialiased selection:bg-white/25">{children}</body>
     </html>
   );

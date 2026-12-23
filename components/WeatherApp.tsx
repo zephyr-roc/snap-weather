@@ -16,7 +16,6 @@ import type {
   TemperatureUnit,
   WeatherData,
 } from '@/types/weather';
-import { DEFAULT_CITY } from '@/data/cities';
 import { createDemoWeather } from '@/data/mockWeather';
 import { fetchWeatherForCity } from '@/lib/caiyun';
 import { getBrowserPosition, reverseGeocode } from '@/lib/geocoding';
@@ -180,14 +179,17 @@ export function WeatherApp({
         await refreshCityWeather(geoCity, currentSettings);
       } catch {
         if (replaceIfEmpty) {
-          saveCities([DEFAULT_CITY]);
-          await refreshCityWeather(DEFAULT_CITY, currentSettings);
+          // 定位失败时保留服务端已经加载的城市和天气。
+          saveCities([initialCity]);
+          if (currentSettings.customToken) {
+            await refreshCityWeather(initialCity, currentSettings);
+          }
         }
       } finally {
         setLocating(false);
       }
     },
-    [refreshCityWeather]
+    [initialCity, refreshCityWeather]
   );
 
   // 初始化：优先保留 SSR 首屏数据零闪烁；再同步 localStorage 城市列表并在无订阅时触发定位

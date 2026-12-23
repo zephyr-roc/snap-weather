@@ -82,7 +82,7 @@ globalThis.fetch = async (input, init) => {
   };
   const match = Object.keys(responses).find((prefix) => path.startsWith(prefix));
   if (!match) throw new Error('unexpected endpoint');
-  const response = errors[match] ?? responses[match];
+  const response = await (errors[match] ?? responses[match]);
   if (response instanceof Error) throw response;
   return response instanceof Response ? response.clone() : Response.json(response);
 };
@@ -296,6 +296,36 @@ test('life details distinguish cold weather and unsuitable washing from missing 
   assert.equal(indices.ultraviolet.level, '暂无');
   assert.equal(result.realtime.uvIndex, undefined);
   assert.equal(result.lifeIndex.length, 6);
+});
+
+test('SSR streams a styled city shell before the provider responds', { timeout: 5000 }, async () => {
+  const provider = Promise.withResolvers();
+  errors['/v2.6/'] = provider.promise;
+  const response = await request('/?lat=23.11&lng=113.27&name=广州', {
+    'user-agent': 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1',
+  });
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let html = '';
+  try {
+    while (!html.includes('正在获取天气')) {
+      const { value, done } = await reader.read();
+      assert.ok(!done, 'missing loading state');
+      html += value;
+    }
+    assert.match(html, /role="status"[^>]*>.*广州/s);
+    assert.match(html, /<style[^>]*data-vinext-inline-css/);
+    assert.doesNotMatch(html, /rel="stylesheet"|id="weather-city"/);
+  } finally {
+    provider.resolve(caiyun);
+  }
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    html += value;
+  }
+  assert.match(html, /id="weather-city"[^>]*>广州/);
+  assert.match(html, /data-temperature-digits[^>]*>19<\/span>/);
+  assert.doesNotMatch(html, /test-(caiyun|qweather)-secret/);
 });
 
 test('SSR offers an operable all-details button and individually accessible suggestions', async () => {

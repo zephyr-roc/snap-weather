@@ -15,6 +15,10 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  // Start the document request while the browser is waking up this worker.
+  if (self.registration.navigationPreload) {
+    event.waitUntil(self.registration.navigationPreload.enable().catch(() => {}));
+  }
   event.waitUntil(
     caches
       .keys()
@@ -56,15 +60,15 @@ self.addEventListener('fetch', (event) => {
 
   // Navigation requests: Network-first, fallback to cached root
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          return response;
-        })
-        .catch(async () => (await caches.match(request)) || (await caches.match('/')))
-    );
+    const document = Promise.resolve(event.preloadResponse)
+      .then((preloaded) => preloaded || fetch(request));
+    // Clone before the browser starts reading. Never wait for the full SSR stream to paint.
+    event.waitUntil(document.then((response) => {
+      if (!response.ok) return;
+      const copy = response.clone();
+      return caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+    }).catch(() => {}));
+    event.respondWith(document.catch(async () => (await caches.match(request)) || (await caches.match('/'))));
     return;
   }
 
@@ -72,6 +76,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.match(request).then((cached) => {
+        if (cached && url.pathname.startsWith('/_next/static/')) return cached;
         const networkFetch = fetch(request)
           .then((response) => {
             if (response && response.ok) {
