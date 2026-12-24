@@ -4,6 +4,7 @@ import React from 'react';
 import { CalendarDays } from 'lucide-react';
 import type { DailyPoint, TemperatureUnit } from '@/types/weather';
 import { formatTemp } from '@/utils/format';
+import { temperatureGradient } from '@/utils/temperature';
 import { GlassCard } from './GlassCard';
 import { WeatherIcon } from './WeatherIcon';
 
@@ -17,7 +18,11 @@ interface DailyForecastProps {
 export function DailyForecast({ daily, currentTemp, unit, tint }: DailyForecastProps) {
   const weekMin = Math.min(...daily.map((d) => d.minTemp));
   const weekMax = Math.max(...daily.map((d) => d.maxTemp));
-  const span = Math.max(1, weekMax - weekMin);
+  const span = weekMax - weekMin;
+  const position = (temp: number) => span > 0
+    ? Math.max(0, Math.min(100, ((temp - weekMin) / span) * 100))
+    : 50;
+  const nowPct = position(currentTemp);
 
   return (
     <GlassCard tint={tint} className="daily-card flex flex-col p-4 sm:p-5">
@@ -28,12 +33,8 @@ export function DailyForecast({ daily, currentTemp, unit, tint }: DailyForecastP
 
       <div className="grid flex-1 auto-rows-fr divide-y divide-white/10">
         {daily.map((day, idx) => {
-          const leftPct = ((day.minTemp - weekMin) / span) * 100;
-          const widthPct = Math.max(10, ((day.maxTemp - day.minTemp) / span) * 100);
-          const nowPct = Math.max(
-            0,
-            Math.min(100, ((currentTemp - weekMin) / span) * 100)
-          );
+          const leftPct = position(day.minTemp);
+          const widthPct = position(day.maxTemp) - leftPct;
 
           return (
             <div
@@ -66,9 +67,9 @@ export function DailyForecast({ daily, currentTemp, unit, tint }: DailyForecastP
                     className="absolute inset-y-0 rounded-full"
                     style={{
                       left: `${leftPct}%`,
-                      width: `${Math.min(100 - leftPct, widthPct)}%`,
-                      background:
-                        'linear-gradient(90deg, #5ec4ff 0%, #9ce09f 45%, #ffd159 80%, #ff8b4d 100%)',
+                      width: widthPct > 0 ? `${widthPct}%` : '0.375rem',
+                      transform: widthPct > 0 ? undefined : 'translateX(-50%)',
+                      background: temperatureGradient(day.minTemp, day.maxTemp),
                     }}
                   />
                   {idx === 0 && (

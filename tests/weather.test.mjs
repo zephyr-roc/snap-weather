@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { onForeground } from '../lib/foreground.ts';
 import { nightSky, solarDay } from '../lib/astronomy.ts';
+import { temperatureGradient } from '../utils/temperature.ts';
 
 process.env.CAIYUN_TOKEN = 'test-caiyun-secret';
 process.env.QWEATHER_API_HOST = 'test.xy.qweatherapi.com';
@@ -590,6 +591,31 @@ test('the AQI dot stays round and unclipped at 96 and both ends of the scale', a
     assert.match(track[1], /\boverflow-visible\b/);
     assert.match(track[2], /top-1\/2 size-3 -translate-x-1\/2 -translate-y-1\/2 rounded-full/);
     assert.equal(Number(track[3]), percent);
+  }
+});
+
+test('daily colours share the same Celsius scale and preserve intermediate stops', () => {
+  const cool = temperatureGradient(6, 11);
+  assert.match(cool, /rgb\(68, 211, 232\) 0%.*rgb\(68, 220, 224\) 40%.*rgb\(96, 220, 186\) 100%/);
+  assert.ok(temperatureGradient(11, 18).includes(temperatureGradient(11, 11) + ' 0%'));
+  assert.ok(temperatureGradient(-5, 25).includes(temperatureGradient(15, 15)));
+  assert.equal(temperatureGradient(-35, -35), temperatureGradient(-20, -20));
+  assert.equal(temperatureGradient(45, 45), temperatureGradient(40, 40));
+});
+
+test('forecast positions share the week range while colours stay fixed across temperature units', async () => {
+  const ranges = [[6, 11], [10, 11], [12, 12], [0, 25]];
+  errors['/v2.6/'] = { ...caiyun, result: { ...caiyun.result, daily: {
+    temperature: ranges.map(([min, max], i) => ({ date: '2026-12-' + (23 + i), min, max })),
+  } } };
+  for (const unit of ['C', 'F']) {
+    const html = await (await request('/?lat=31.91&lng=121.41', { cookie: 'snap_unit=' + unit })).text();
+    const bars = [...html.matchAll(/<div class="absolute inset-y-0 rounded-full" style="([^"]+)"/g)].map(m => m[1]);
+    assert.equal(bars.length, ranges.length);
+    assert.match(bars[0], /left:24%;width:20%/);
+    assert.match(bars[1], /left:40%;width:4%/);
+    assert.match(bars[2], /left:48%;width:0.375rem;transform:translateX\(-50%\)/);
+    ranges.forEach(([low, high], i) => assert.ok(bars[i].includes(temperatureGradient(low, high))));
   }
 });
 
