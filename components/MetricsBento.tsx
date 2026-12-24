@@ -35,16 +35,16 @@ export function AirQualityCard({ data, tint }: Pick<MetricsBentoProps, 'data' | 
           {aqiMeta.label}
         </span>
       </div>
-      <div className="relative mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
-        <div
-          className="h-full w-full rounded-full"
-          style={{
-            background:
-              'linear-gradient(90deg, #4ade80 0%, #facc15 28%, #fb923c 55%, #f87171 75%, #c084fc 100%)',
-          }}
-        />
+      <div
+        aria-hidden="true"
+        className="relative mt-3 h-1.5 w-full overflow-visible rounded-full"
+        style={{
+          background:
+            'linear-gradient(90deg, #4ade80 0%, #facc15 28%, #fb923c 55%, #f87171 75%, #c084fc 100%)',
+        }}
+      >
         <span
-          className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-slate-900/50 bg-white shadow"
+          className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-slate-900/40 bg-white shadow"
           style={{ left: `${aqiMeta.barPct}%` }}
         />
       </div>

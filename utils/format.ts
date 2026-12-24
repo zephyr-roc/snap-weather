@@ -29,7 +29,7 @@ export function getWindScale(speedKmh: number): string {
 }
 
 export function getAqiMeta(aqi: number): { label: string; color: string; barPct: number } {
-  const barPct = Math.min(100, Math.max(4, (aqi / 300) * 100));
+  const barPct = Math.min(100, Math.max(0, (aqi / 300) * 100));
   if (aqi <= 50) return { label: '优', color: '#4ade80', barPct };
   if (aqi <= 100) return { label: '良', color: '#facc15', barPct };
   if (aqi <= 150) return { label: '轻度污染', color: '#fb923c', barPct };

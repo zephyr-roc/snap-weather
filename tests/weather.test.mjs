@@ -578,6 +578,21 @@ test('the main toolbar keeps its controls without a provider badge', async () =>
   assert.match(html, /实况与预报 · 彩云天气/);
 });
 
+test('the AQI dot stays round and unclipped at 96 and both ends of the scale', async () => {
+  for (const [aqi, percent] of [[0, 0], [96, 32], [300, 100], [420, 100]]) {
+    errors['/v2.6/'] = {
+      ...caiyun,
+      result: { ...caiyun.result, realtime: { ...caiyun.result.realtime, air_quality: { aqi: { chn: aqi } } } },
+    };
+    const html = await (await request('/?lat=31.81&lng=' + (120 + aqi / 100))).text();
+    const track = html.match(/<div [^>]*class="([^"]*h-1\.5 [^"]*)" style="background:linear-gradient\(90deg, #4ade80[^>]*><span class="([^"]*)" style="left:([\d.]+)%"/);
+    assert.ok(track);
+    assert.match(track[1], /\boverflow-visible\b/);
+    assert.match(track[2], /top-1\/2 size-3 -translate-x-1\/2 -translate-y-1\/2 rounded-full/);
+    assert.equal(Number(track[3]), percent);
+  }
+});
+
 test('today’s marker can extend outside the temperature track at either endpoint', async () => {
   for (const [temperature, percent] of [[14, 0], [19, 50], [24, 100]]) {
     errors['/v2.6/'] = {
