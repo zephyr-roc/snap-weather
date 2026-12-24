@@ -45,6 +45,8 @@ export async function GET(request: NextRequest) {
     headers: {
       'Cache-Control':
         tokenOverride ||
+        weather.alerts.length > 0 ||
+        weather.alertSource === 'unavailable' ||
         weather.source === 'demo' ||
         (!brief && weather.minutely.source === 'unavailable')
           ? 'private, no-store'

@@ -11,8 +11,9 @@ import type {
 import { createDemoWeather } from '@/data/mockWeather';
 import { getDayLabel, getShortDate } from '@/utils/format';
 
-import { hasTyphoonAlert, loadTyphoonReport } from './weatherlab';
-import { fetchBackup, fetchRain, qweatherConfig, unavailable } from './qweather';
+import { hasTyphoonAlert, mergeAlerts } from './alerts';
+import { loadTyphoonReport } from './weatherlab';
+import { fetchBackup, fetchRain, fetchWarnings, qweatherConfig, unavailable } from './qweather';
 
 const CAIYUN_API_BASE = 'https://api.caiyunapp.com/v2.6';
 
@@ -22,8 +23,10 @@ export interface CaiyunApiPayload {
   error?: string;
   result?: {
     alert?: {
+      status?: string;
       content?: Array<{
         alertId?: string;
+        pubtimestamp?: number;
         title?: string;
         description?: string;
         status?: string;
@@ -106,9 +109,7 @@ function buildLifeIndex(
   const skipWash = /不宜|不适合|不适宜/.test(carWashing?.desc ?? '');
 
   let outdoor = { level: '适宜', advice: '未来两小时未预报降水。出门前再查看当地预警和空气质量。' };
-  if (payload.result?.alert?.content?.some(hasTyphoonAlert)) {
-    outdoor = { level: '不宜', advice: '当地有台风预警，请按气象台指引调整户外活动计划。' };
-  } else if (hasRain) {
+  if (hasRain) {
     outdoor = { level: '较不宜', advice: '未来两小时有降水，路面可能湿滑。可以改为室内活动。' };
   } else if (windSpeed > 28) {
     outdoor = { level: '较不宜', advice: '当前风速较大，建议推迟户外骑行或改为室内活动。' };
@@ -227,14 +228,22 @@ export function parseCaiyunPayload(city: CityItem, payload: CaiyunApiPayload, mi
     };
   });
 
-  const alerts: WeatherAlert[] = (res.alert?.content ?? []).map((a, i) => ({
-    id: a.alertId || `alert-${i}`,
-    title: a.title || '天气预警',
-    description: a.description || '',
-    status: a.status || '预警中',
-    code: a.code || '',
-    source: a.source,
-  }));
+  const block = res.alert;
+  const reports = (!block?.status || block.status === 'ok') && Array.isArray(block?.content)
+    ? block.content : undefined;
+  const alerts: WeatherAlert[] = [];
+  for (const a of reports ?? []) {
+    if (!a || (!a.title && !a.description) || (a.status && a.status !== '预警中') ||
+        /解除|撤销|取消|失效|终止/.test(a.title ?? '')) continue;
+    const issued = Number(a.pubtimestamp) * 1000;
+    alerts.push({
+      id: a.alertId || `caiyun-${alerts.length}`, provider: 'caiyun',
+      title: a.title || '天气预警', description: a.description || '',
+      status: '预警中', code: String(a.code ?? ''), source: a.source,
+      issuedTime: issued > 0 && Number.isFinite(new Date(issued).getTime())
+        ? new Date(issued).toISOString() : undefined,
+    });
+  }
 
   const windSpeed = rt.wind?.speed ?? 0;
   const uvDesc = rt.life_index?.ultraviolet?.desc || '暂无';
@@ -273,6 +282,7 @@ export function parseCaiyunPayload(city: CityItem, payload: CaiyunApiPayload, mi
     hourly,
     daily,
     alerts,
+    alertSource: reports ? 'caiyun' : 'unavailable',
     lifeIndex: buildLifeIndex(payload, windSpeed, minutely.hasRain, uvDesc),
     summaryKeypoint: res.forecast_keypoint || hourlyRaw.description || '祝您出行愉快。',
   };
@@ -296,12 +306,39 @@ export async function fetchWeatherServer(
     return createDemoWeather(city, demoScenario, 'invalid_coordinates');
   }
 
-  // Run the nowcast independently. A missing enterprise-only Caiyun minutely block
-  // is normal and must never trigger another set of weather requests.
+  // Start both requests once, independent of which provider supplies the forecast.
   const rain = brief ? Promise.resolve(unavailable('not_requested')) : fetchRain(city, config);
+  const warnings = brief ? undefined : fetchWarnings(city, config);
+  async function finish(weather: WeatherData) {
+    if (brief) {
+      delete weather.alertSource;
+      return weather;
+    }
+    const supplement = await warnings;
+    if (supplement) {
+      const existing = weather.source === 'demo' ? [] : weather.alerts;
+      weather.alerts = mergeAlerts(supplement.alerts, existing);
+      weather.alertSource = 'qweather';
+      if (weather.alerts.some(a => a.provider === 'caiyun')) {
+        weather.alertSource = supplement.alerts.length ? 'both' : 'caiyun';
+      }
+      weather.attributions = [...new Set([...(weather.attributions ?? []), ...supplement.attributions])];
+    } else if (weather.source === 'demo') {
+      weather.alertSource = 'unavailable';
+    }
+    if (weather.source !== 'demo' && weather.alerts.some(hasTyphoonAlert)) {
+      weather.lifeIndex = weather.lifeIndex.map(item => item.key !== 'outdoor' ? item : {
+        ...item, index: '3', level: '不宜', summary: '不宜',
+        advice: '当地有台风预警，请按气象台指引调整户外活动计划。',
+      });
+      weather.typhoon = await loadTyphoonReport(city).catch(() => ({ status: 'unavailable' as const }));
+    }
+    return weather;
+  }
+
   let reason = 'missing_token';
   if (token) {
-    const url = `${CAIYUN_API_BASE}/${encodeURIComponent(token)}/${city.lng.toFixed(4)},${city.lat.toFixed(4)}/weather.json?alert=true&dailysteps=7&hourlysteps=48&lang=zh_CN`;
+    const url = `${CAIYUN_API_BASE}/${encodeURIComponent(token)}/${city.lng.toFixed(4)},${city.lat.toFixed(4)}/weather.json?alert=${!brief}&dailysteps=7&hourlysteps=48&lang=zh_CN`;
     try {
       const response = await fetch(url, {
         headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(3500),
@@ -313,12 +350,7 @@ export async function fetchWeatherServer(
       const hour = result?.hourly?.temperature?.[0];
       if (payload?.status === 'ok' && Number.isFinite(result?.realtime?.temperature) &&
           (brief || (Number.isFinite(day?.min) && Number.isFinite(day?.max) && Number.isFinite(hour?.value)))) {
-        const typhoon = !brief && result?.alert?.content?.some(hasTyphoonAlert)
-          ? loadTyphoonReport(city).catch(() => ({ status: 'unavailable' as const }))
-          : undefined;
-        const weather = parseCaiyunPayload(city, payload, await rain);
-        if (typhoon) weather.typhoon = await typhoon;
-        return weather;
+        return finish(parseCaiyunPayload(city, payload, await rain));
       }
       reason = response.ok ? 'caiyun_invalid_data' : `caiyun_http_${response.status}`;
     } catch {
@@ -329,10 +361,10 @@ export async function fetchWeatherServer(
   if (config) {
     try {
       const backup = await fetchBackup(city, config, reason, brief);
-      return { ...backup, minutely: await rain };
+      return finish({ ...backup, minutely: await rain });
     } catch {
       reason = 'weather_providers_unavailable';
     }
   }
-  return createDemoWeather(city, demoScenario, reason);
+  return finish(createDemoWeather(city, demoScenario, reason));
 }

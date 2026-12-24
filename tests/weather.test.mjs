@@ -77,8 +77,7 @@ globalThis.fetch = async (input, init) => {
     },
     '/airquality/v1/current/': { indexes: [{ code: 'cn-mee', aqi: 54, category: '良' }] },
     '/weatheralert/v1/current/': {
-      metadata: { attributions: ['预警来源'] },
-      alerts: [{ id: '1', headline: '测试预警', senderName: '测试台', messageType: { code: 'alert' } }],
+      metadata: { zeroResult: true, attributions: ['预警来源'] }, alerts: [],
     },
     '/v2.6/': caiyun,
   };
@@ -193,7 +192,7 @@ test('SSR swaps the sun card for interactive lunar and star details at the suppl
   errors['/v2.6/'] = { ...caiyun, result: { ...caiyun.result,
     daily: { ...caiyun.result.daily, astro: [{ sunrise: { time: '06:49' }, sunset: { time: '17:00' } }] },
   } };
-  const path = '/?lat=31.2304&lng=121.4737&name=上海';
+  const path = '/?lat=31.251&lng=121.4737&name=上海';
   const day = await (await request(path)).text();
   assert.match(day, /日出 · 日落/);
   assert.doesNotMatch(day, /月相 · 星象/);
@@ -203,10 +202,10 @@ test('SSR swaps the sun card for interactive lunar and star details at the suppl
   assert.match(night, /<dialog[^>]*aria-labelledby="sky-title"/);
   assert.match(night, /北极星/);
   assert.doesNotMatch(night, /日出 · 日落/);
-  assert.ok(calls.every(call => /v2\.6|v7\/minutely/.test(call.url)));
+  assert.ok(calls.every(call => /v2\.6|v7\/minutely|weatheralert\/v1/.test(call.url)));
 });
 
-test('normal path uses Caiyun plus exactly one QWeather request, and reuses rain for nearby coordinates', async () => {
+test('normal path requests rain and warnings independently and caches both by location', async () => {
   const result = await weather(31.2304);
   assert.equal(result.source, 'caiyun');
   assert.equal(result.daily[0].maxTemp, 24);
@@ -215,16 +214,88 @@ test('normal path uses Caiyun plus exactly one QWeather request, and reuses rain
   assert.equal(result.minutely.firstRainMinute, 15);
   assert.equal(result.minutely.precipitation2h.length, 24);
   assert.equal(result.minutely.peakIntensity, 1.56);
-  assert.equal(calls.length, 2);
-  const q = calls.find((r) => new URL(r.url).hostname === process.env.QWEATHER_API_HOST);
+  assert.equal(calls.length, 3);
+  assert.equal(result.alertSource, 'qweather');
+  assert.deepEqual(result.alerts, []);
+  const warning = calls.find(r => r.url.includes('/weatheralert/'));
+  assert.equal(new URL(warning.url).pathname, '/weatheralert/v1/current/31.23/121.47');
+  assert.equal(warning.headers.get('x-qw-api-key'), process.env.QWEATHER_API_KEY);
+  const q = calls.find((r) => r.url.includes('/minutely/'));
   assert.equal(q.headers.get('x-qw-api-key'), process.env.QWEATHER_API_KEY);
   assert.equal(new URL(q.url).searchParams.get('location'), '121.47,31.23');
   await weather(31.2305);
+  assert.equal(calls.filter(r => r.url.includes('/weatheralert/')).length, 1);
   assert.equal(calls.filter((r) => r.url.includes('/minutely/')).length, 1);
+});
+
+const alertPath = '/weatheralert/v1/current/';
+const sampleWarning = { id: '1', headline: '测试预警', senderName: '测试台', messageType: { code: 'alert' } };
+const sampleAlerts = { metadata: { attributions: ['预警来源'] }, alerts: [sampleWarning] };
+
+test('Caiyun weather includes QWeather warnings with source, original text and instructions', async () => {
+  errors[alertPath] = { ...sampleAlerts, alerts: [{
+    ...sampleWarning, headline: '浦东新区气象台发布大风蓝色预警信号',
+    description: '预警原文示例', instruction: '防御指南示例', color: { code: 'blue' },
+    eventType: { code: '1006', name: '大风' }, issuedTime: timestamp,
+  }] };
+  const result = await weather(35.21);
+  assert.equal(result.source, 'caiyun');
+  assert.equal(result.alertSource, 'qweather');
+  assert.equal(result.alerts[0].code, '1006');
+  const html = await (await request('/?lat=35.21&lng=121.4737')).text();
+  assert.match(html, /浦东新区气象台发布大风蓝色预警信号/);
+  assert.match(html, /预警原文示例/);
+  assert.match(html, /防御指南示例/);
+  assert.match(html, /预警来源/);
+  assert.doesNotMatch(html, /test-(caiyun|qweather)-secret/);
+  assert.equal(calls.filter(r => r.url.includes(alertPath)).length, 1);
+});
+
+test('warnings respect updates, cancellation and expiry even on cache hits', async t => {
+  let now = Date.parse(timestamp);
+  t.mock.method(Date, 'now', () => now);
+  errors[alertPath] = { alerts: [
+    sampleWarning,
+    { ...sampleWarning, id: '2', headline: '更新预警', expireTime: new Date(now + 10000).toISOString(),
+      messageType: { code: 'update', supersedes: ['1'] } },
+    { ...sampleWarning, id: '3', headline: '历史预警' },
+    { ...sampleWarning, id: '4', messageType: { code: 'cancel', supersedes: ['3'] } },
+    { ...sampleWarning, id: '5', headline: '过期预警', expireTime: timestamp },
+  ] };
+  assert.deepEqual((await weather(35.22)).alerts.map(a => a.id), ['2']);
+  now += 11_000;
+  assert.deepEqual((await weather(35.22)).alerts, []);
+  assert.equal(calls.filter(r => r.url.includes(alertPath)).length, 1);
+});
+
+test('merge duplicate warnings across providers while keeping distinct districts', async () => {
+  warnings({ title: '甲区气象台发布暴雨黄色预警[Ⅲ级/较重]', description: '彩云原文' },
+    { title: '乙区气象台发布暴雨黄色预警', description: '乙区原文' },
+    { title: '丙区解除暴雨黄色预警' });
+  errors[alertPath] = { alerts: [{ ...sampleWarning, headline: '甲区气象台发布暴雨黄色预警信号' }] };
+  const result = await weather(35.23);
+  assert.equal(result.alertSource, 'both');
+  assert.deepEqual(result.alerts.map(a => a.provider), ['qweather', 'caiyun']);
+  assert.equal(result.alerts[1].description, '乙区原文');
+});
+
+test('a failed alert service is different from an empty result and does not drop Caiyun weather', async () => {
+  const empty = await (await request('/?lat=35.24&lng=121.47')).text();
+  assert.match(empty, /暂无生效预警/);
+  errors[alertPath] = new Response(null, { status: 403 });
+  const failed = await (await request('/?lat=35.25&lng=121.47')).text();
+  assert.match(failed, /气象预警暂时无法获取/);
+  assert.doesNotMatch(failed, /暂无生效预警/);
+  warnings(rainAlert);
+  const result = await weather(35.26);
+  assert.equal(result.source, 'caiyun');
+  assert.equal(result.alertSource, 'caiyun');
+  assert.equal(result.alerts[0].title, rainAlert.title);
 });
 
 test('429 switches to QWeather including hourly, daily, air, indices and warnings, then recovers', async () => {
   errors['/v2.6/'] = new Response(null, { status: 429 });
+  errors[alertPath] = sampleAlerts;
   const b = await weather(32);
   assert.equal(b.source, 'qweather');
   assert.equal(b.fallbackReason, 'caiyun_http_429');
@@ -238,6 +309,7 @@ test('429 switches to QWeather including hourly, daily, air, indices and warning
   assert.equal(b.lifeIndex[0].key, 'dressing');
   assert.equal(b.alerts[0].source, '测试台');
   assert.ok(b.attributions.includes('预警来源'));
+  assert.equal(calls.filter(r => r.url.includes(alertPath)).length, 1);
   assert.equal(calls.filter((r) => r.url.includes('/minutely/')).length, 1);
   errors = {};
   assert.equal((await weather(32)).source, 'caiyun');
@@ -280,6 +352,7 @@ test('sidebar skips nowcast, invalid coordinates do not reach providers', async 
 
 test('server-rendered page discloses the backup and contains no keys', async () => {
   errors['/v2.6/'] = { status: 'failed' };
+  errors[alertPath] = sampleAlerts;
   const response = await request('/?lat=38&lng=121.4737');
   const html = await response.text();
   assert.equal(response.status, 200);
@@ -517,4 +590,28 @@ test('today’s marker can extend outside the temperature track at either endpoi
     assert.match(track[1], /\boverflow-visible\b/);
     assert.equal(Number(track[2]), percent);
   }
+});
+
+test('a QWeather typhoon activates Weather Lab without a Caiyun alert block', async t => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-09-22T06:30Z'));
+  errors[alertPath] = { alerts: [{ ...sampleWarning, eventType: { code: '1001', name: '台风' } }] };
+  const data = await weather(29.68);
+  assert.equal(data.source, 'caiyun');
+  assert.equal(data.typhoon.status, 'ready');
+  assert.equal(data.lifeIndex.find(item => item.key === 'outdoor').level, '不宜');
+  assert.equal(labCalls().length, 5);
+  warnings({ ...typhoon, code: '1001', title: '冰雹蓝色预警' });
+  errors[alertPath] = { metadata: { zeroResult: true } };
+  assert.equal((await weather(29.69)).typhoon, undefined);
+});
+
+test('live alerts survive a total forecast outage and replace simulated warnings', async () => {
+  errors['/v2.6/'] = { status: 'failed' };
+  errors['/weather/v1/current/'] = new Response(null, { status: 503 });
+  errors[alertPath] = sampleAlerts;
+  const result = await weather(29.7, '&scenario=thunder');
+  assert.equal(result.source, 'demo');
+  assert.equal(result.alertSource, 'qweather');
+  assert.deepEqual(result.alerts.map(alert => alert.title), ['测试预警']);
+  assert.equal(labCalls().length, 0);
 });

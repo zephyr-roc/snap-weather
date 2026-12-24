@@ -49,17 +49,19 @@ npm run dev
 
 ### 数据源与故障切换
 
-- 正常时采用彩云 v2.6 综合接口的实况、逐小时、每日、预警、空气质量和生活指数。预报天数随套餐而定。和风只请求 [未来两小时降水](https://dev.qweather.com/docs/api/minutely/minutely-precipitation/)，范围为中国，24 段，每段 5 分钟。图表中的 mm/h 为 5 分钟累计毫米数 × 12。
+- 正常时采用彩云 v2.6 综合接口的实况、逐小时、每日、预警、空气质量和生活指数。预报天数随套餐而定。和风并行请求实时预警和[未来两小时降水](https://dev.qweather.com/docs/api/minutely/minutely-precipitation/)，其中降水覆盖中国，24 段，每段 5 分钟。图表中的 mm/h 为 5 分钟累计毫米数 × 12。
+- 主页面按城市坐标请求[和风实时天气预警](https://dev.qweather.com/docs/api/warning/weather-alert/)，与[彩云预警](https://docs.caiyunapp.com/weather-api/v2/v2.6/5-alert.html)合并去重。彩云缺少预警权限时仍可使用和风。若设置过和风 API 限制，需允许 `/weatheralert/v1/current/{latitude}/{longitude}`。
+- 预警横幅显示来源、发布时间、预警正文和上游提供的防御指南。接口的 `alertSource` 可为 `qweather`、`caiyun`、`both` 或 `unavailable`。未获取到有效响应时不会标记为暂无预警。数据随主页面加载、手动刷新、返回前台更新，可能存在延迟，请以当地气象台发布为准。
 - 彩云未配置、超时、HTTP 失败、返回异常或缺少关键预报时，自动改用和风实况、小时、每日、生活指数、空气质量及预警。后续请求仍优先尝试彩云。单项和风数据失败时保留其余可用数据，常规天气两端都不可用时明确标出「演示模式」。
 - 检查 `/api/weather?lat=31.23&lng=121.47` 的 `source`（`caiyun` / `qweather` / `demo`）和 `minutely.source`（`qweather` / `unavailable` / `demo`）。降水接口失败或缺少时间点时 `hasRain` 为 `null`，不代表无雨。
-- 和风按项目实际用量计费，参见[官方价格](https://dev.qweather.com/docs/finance/pricing/)。常规主视图冷请求会调用 1 次和风，全面切换时最多 7 次。降水按两位小数经纬度在单实例内缓存 5 分钟，侧栏预取跳过降水。建议为公开站点配置限流和用量提醒。请勿把密钥放在 `NEXT_PUBLIC_*`。
+- 和风按项目实际用量计费，参见[官方价格](https://dev.qweather.com/docs/finance/pricing/)。常规主视图冷请求最多调用 2 次和风，全面切换时最多 7 次。降水和预警按两位小数经纬度在单实例内分别缓存 5 分钟，侧栏预取不请求这两项。建议为公开站点配置限流和用量提醒。请勿把密钥放在 `NEXT_PUBLIC_*`。
 - 运行 `npm ci && npm test` 会先生成 vinext 构建产物，再用模拟上游测试 SSR 与 API 路由，不使用真实密钥。
 
 此外，应用右上角「设置」弹窗支持临时在本地 `localStorage` 配置 Token（通过请求头 `x-caiyun-token` 转发给同源 `/api/weather` 代理）。
 
 ### 台风预警与 Weather Lab
 
-当前城市的彩云响应含生效中的台风预警时，主视图自动显示气旋卡片。按预警代码 0100–0104 识别，缺少代码时才匹配预警标题。下次天气数据更新且预警消失后，卡片随之移除。侧栏预取、和风备用和演示模式不会查询 Google。无需额外密钥。
+当前城市的彩云或和风响应含生效中的台风预警时，主视图自动显示气旋卡片。按彩云预警代码 0100–0104 或和风事件代码 1001 识别，缺少代码时才匹配预警标题。下次天气数据更新且预警消失后，卡片随之移除。侧栏预取和演示模式不会查询 Google。无需额外密钥。
 
 - 服务端在 2.4 秒限时内并行读取 [Google DeepMind Weather Lab](https://developers.google.com/weathernext/guides/weatherlab) 最近五个符合条件的 OPER 集合平均路径文件，不向 Google 传送城市坐标或密钥。实例内按 6 小时周期缓存，文件缺失时 5 分钟后可重试。
 - 仅使用有效时刻已过去至少 1 小时的历史点（© Google LLC，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。按 WP 编号展示最新起报位置距城市 2,000 公里内的气旋，计算各次起报距离，并与最早一次模型对同一时刻的估计对比。距离变化不代表预警对象身份、当前实况或未来风险。

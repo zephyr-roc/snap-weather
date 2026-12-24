@@ -4,12 +4,13 @@ import type {
   HourlyPoint,
   LifeIndexItem,
   MinutelyData,
+  WeatherAlert,
   WeatherData,
 } from '@/types/weather';
 import { getDayLabel, getShortDate } from '@/utils/format';
 
 interface Metadata {
-  metadata?: { attributions?: string[] };
+  metadata?: { attributions?: string[]; zeroResult?: boolean };
   refer?: { sources?: string[] };
   code?: string;
 }
@@ -187,10 +188,50 @@ interface Warnings extends Metadata {
     senderName: string;
     headline: string;
     description: string;
-    messageType: { code: string };
+    messageType: { code: string; supersedes?: string[] };
     eventType: { code: string; name: string };
+    issuedTime?: string;
     expireTime?: string;
+    instruction?: string;
+    color?: { code?: string };
+    severity?: string;
+    urgency?: string;
   }>;
+}
+
+// Alerts are independent of the current-conditions provider. Recheck expiry on cache hits.
+export async function fetchWarnings(city: CityItem, config?: Config) {
+  if (!config) return;
+  const coords = `${city.lat.toFixed(2)}/${city.lng.toFixed(2)}`;
+  try {
+    const data = await get<Warnings>(config, `/weatheralert/v1/current/${coords}?localTime=true&lang=zh`);
+    const attributions = credits(data);
+    if (data.metadata?.zeroResult === true) return { alerts: [], attributions };
+    if (!Array.isArray(data.alerts)) return;
+    const replaced = new Set(data.alerts.flatMap(a =>
+      Array.isArray(a?.messageType?.supersedes) ? a.messageType.supersedes : []
+    ));
+    const alerts: WeatherAlert[] = [];
+    for (const a of data.alerts) {
+      if (!a?.id) return;
+      if (replaced.has(a.id) || a.messageType?.code === 'cancel' || a.urgency === 'past') continue;
+      if (a.expireTime && !Number.isFinite(Date.parse(a.expireTime))) return;
+      if (a.expireTime && Date.parse(a.expireTime) <= Date.now()) continue;
+      const title = a.headline || a.eventType?.name;
+      if (typeof title !== 'string' || !title) return;
+      if (/解除|撤销|取消|终止/.test(title)) continue;
+      alerts.push({
+        id: a.id, provider: 'qweather', source: a.senderName,
+        title, description: a.description || '', status: '预警中', code: a.eventType?.code || '',
+        color: a.color?.code, severity: a.severity, instruction: a.instruction,
+        issuedTime: a.issuedTime, expireTime: a.expireTime,
+      });
+    }
+    return { alerts, attributions };
+  } catch {
+    // A failed request must not be interpreted as confirmation that no alerts exist.
+    return undefined;
+  }
 }
 
 function sky(code: string, night = false) {
@@ -280,12 +321,11 @@ export async function fetchBackup(city: CityItem, config: Config, reason: string
     throw new Error('invalid_current');
   const optional = async <T extends Metadata>(path: string, ttl: number) =>
     brief ? undefined : get<T>(config, path, ttl).catch(() => undefined);
-  const [hours, days, indices, air, warnings] = await Promise.all([
+  const [hours, days, indices, air] = await Promise.all([
     optional<Hours>(`/weather/v1/hourly/${query}&hours=48`, 900),
     optional<Days>(`/weather/v1/daily/${query}&days=7`, 1800),
     optional<Indices>(`/v7/indices/1d?location=${location(city)}&type=1,2,3,5,8,9&lang=zh`, 3600),
     optional<Air>(`/airquality/v1/current/${coords}?lang=zh`, 900),
-    optional<Warnings>(`/weatheralert/v1/current/${query}`, 300),
   ]);
 
   const hourly: HourlyPoint[] = (Array.isArray(hours?.hours) ? hours.hours : [])
@@ -341,7 +381,7 @@ export async function fetchBackup(city: CityItem, config: Config, reason: string
     city,
     updatedAt: now.validTime,
     isNight,
-    attributions: credits(now, hours, days, indices, air, warnings),
+    attributions: credits(now, hours, days, indices, air),
     realtime: {
       temperature: now.temperature.value,
       apparentTemperature: now.feelsLike?.value ?? now.temperature.value,
@@ -361,21 +401,7 @@ export async function fetchBackup(city: CityItem, config: Config, reason: string
     daily,
     lifeIndex,
     airQuality: airQuality(air),
-    alerts: (Array.isArray(warnings?.alerts) ? warnings.alerts : [])
-      .filter(
-        (a) =>
-          a &&
-          a.messageType?.code !== 'cancel' &&
-          (!a.expireTime || Date.parse(a.expireTime) > Date.now())
-      )
-      .map((a) => ({
-        id: a.id,
-        title: a.headline || a.eventType?.name,
-        description: a.description,
-        status: '预警中',
-        code: a.eventType?.code,
-        source: a.senderName,
-      })),
+    alerts: [],
     summaryKeypoint: now.condition.text,
   };
   return weather;

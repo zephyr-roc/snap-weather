@@ -30,6 +30,12 @@ export interface WeatherAlert {
   status: string;
   code: string;
   source?: string;
+  provider?: 'caiyun' | 'qweather';
+  issuedTime?: string;
+  expireTime?: string;
+  instruction?: string;
+  color?: string;
+  severity?: string;
 }
 
 export interface LifeIndexItem {
@@ -130,6 +136,7 @@ export interface WeatherData {
   hourly: HourlyPoint[];
   daily: DailyPoint[];
   alerts: WeatherAlert[];
+  alertSource?: 'caiyun' | 'qweather' | 'both' | 'unavailable';
   typhoon?: TyphoonReport;
   lifeIndex: LifeIndexItem[];
   summaryKeypoint: string;

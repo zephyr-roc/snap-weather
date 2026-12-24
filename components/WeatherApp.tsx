@@ -5,7 +5,6 @@ import {
   Menu,
   RefreshCw,
   Settings,
-  AlertTriangle,
   MapPin,
   Sparkles,
 } from 'lucide-react';
@@ -39,7 +38,7 @@ import { LifeIndexGrid } from './LifeIndexGrid';
 import { AirQualityCard, MetricsBento } from './MetricsBento';
 import { SettingsModal } from './SettingsModal';
 import { InstallBanner } from './InstallBanner';
-import { TyphoonCard } from './TyphoonCard';
+import { WeatherAlerts } from './WeatherAlerts';
 import { GlassCard } from './GlassCard';
 
 interface WeatherAppProps {
@@ -163,7 +162,12 @@ export function WeatherApp({
         setCityWeatherMap((prev) => {
           const previous = prev[city.id];
           if (reason === 'resume' && data.source === 'demo' && previous && previous.source !== 'demo') {
-            return prev;
+            if (data.alertSource !== 'qweather') return prev;
+            // The forecast can fail independently of the live alert feed.
+            return { ...prev, [city.id]: {
+              ...previous, alerts: data.alerts, alertSource: data.alertSource,
+              attributions: [...new Set([...(previous.attributions ?? []), ...(data.attributions ?? [])])],
+            } };
           }
           return { ...prev, [city.id]: data };
         });
@@ -490,34 +494,7 @@ export function WeatherApp({
               <span className="mt-1 text-xs tabular-nums text-white/65 sm:hidden">更新于 {updatedTime}</span>
             </section>
 
-            {/* 天气预警横幅（有预警时显示） */}
-            {activeWeather.alerts.map((alert) => (
-              <GlassCard
-                key={alert.id}
-                tint="rgba(180, 83, 9, 0.34)"
-                className="flex items-start gap-3 border-amber-300/35 px-4 py-3.5"
-              >
-                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-400/25 text-amber-200">
-                  <AlertTriangle size={15} />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-amber-100">
-                      {alert.title}
-                    </span>
-                    <span className="rounded-full bg-amber-300/20 px-2 py-0.5 text-[10.5px] font-medium text-amber-100">
-                      {alert.status}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-amber-50/85">
-                    {alert.source && `${alert.source} · `}{alert.description}
-                  </p>
-                </div>
-              </GlassCard>
-            ))}
-            {activeWeather.typhoon && (
-              <TyphoonCard report={activeWeather.typhoon} city={activeWeather.city.name} tint={theme.cardTint} />
-            )}
+            <WeatherAlerts data={activeWeather} initialTime={initialTime} tint={theme.cardTint} />
 
             {/* 小米天气风格：分钟级降水预测（顶部醒目位置） */}
             <MinutelyChart
@@ -571,6 +548,12 @@ export function WeatherApp({
             {/* 简洁页脚 */}
             <footer className="pt-2 text-center text-xs leading-relaxed text-white/80">
               {isDemo ? '演示数据 · 不代表实际天气' : `实况与预报 · ${provider}${hasNowcast ? '　短时降水 · 和风天气' : ''}`}
+              {activeWeather.alertSource && activeWeather.alertSource !== 'unavailable' && (
+                <div>
+                  气象预警 · {activeWeather.alertSource === 'both' ? '和风天气、彩云天气' : activeWeather.alertSource === 'qweather' ? '和风天气' : '彩云天气'}
+                  {!activeWeather.alerts.length && ' · 暂无生效预警'}
+                </div>
+              )}
               {credits.map(entry => <div className="break-words" key={entry}>{entry}</div>)}
             </footer>
           </div>

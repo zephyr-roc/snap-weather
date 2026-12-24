@@ -1,16 +1,8 @@
-import type { CityItem, CycloneHistory, TyphoonReport, WeatherAlert } from '@/types/weather';
+import type { CityItem, CycloneHistory, TyphoonReport } from '@/types/weather';
 
 const HOUR = 3_600_000;
 const CYCLE = 6 * HOUR;
 const BASE = 'https://deepmind.google.com/science/weatherlab/download/cyclones/OPER/ensemble_mean/paired/csv';
-
-export function hasTyphoonAlert(alert: Partial<WeatherAlert>): boolean {
-  const title = String(alert?.title ?? '');
-  if (String(alert?.status ?? '预警中').trim() !== '预警中' || /解除|取消|撤销|失效|终止/.test(title))
-    return false;
-  const code = String(alert?.code ?? '').trim();
-  return code ? /^010[0-4]$/.test(code) : /台风(?:白色|蓝色|黄色|橙色|红色)?预警/.test(title);
-}
 
 interface Position {
   id: string;
