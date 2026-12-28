@@ -32,7 +32,7 @@
 ```bash
 npm install
 cp .env.example .env.local
-# 在 .env.local 中配置下方三个服务端变量，不配置时使用演示数据
+# 在 .env.local 中配置下方服务端变量，不配置时使用演示数据
 npm run dev
 ```
 
@@ -45,16 +45,20 @@ npm run dev
 | `CAIYUN_TOKEN` | 服务端（推荐） | 彩云天气 API v2.6 Token（在 [彩云天气开放平台](https://dashboard.caiyunapp.com/) 申请），仅服务端使用，不暴露给前端 |
 | `QWEATHER_API_HOST` | 服务端 | [和风控制台](https://console.qweather.com/) → 设置 → API Host，形如 `xxxxxxxx.xy.qweatherapi.com` |
 | `QWEATHER_API_KEY` | 服务端 | 和风项目下创建的 API KEY（通过 `X-QW-Api-Key` 请求头发送） |
+| `IQAIR_API_KEY` | 服务端（可选） | 在 [IQAir 控制台](https://dashboard.iqair.com/) 的 Air Quality API 中创建 Community 密钥，仅填密钥值 |
 | `NEXT_PUBLIC_WEATHER_API_URL` | 可选 | 默认使用同源 `/api/weather` |
 
 ### 数据源与故障切换
 
-- 正常时采用彩云 v2.6 综合接口的实况、逐小时、每日、预警、空气质量和生活指数。预报天数随套餐而定。和风并行请求实时预警和[未来两小时降水](https://dev.qweather.com/docs/api/minutely/minutely-precipitation/)，其中降水覆盖中国，24 段，每段 5 分钟。图表中的 mm/h 为 5 分钟累计毫米数 × 12。
+- 正常时采用彩云 v2.6 综合接口的实况、逐小时、每日、预警和生活指数。预报天数随套餐而定。和风并行请求实时预警和[未来两小时降水](https://dev.qweather.com/docs/api/minutely/minutely-precipitation/)，其中降水覆盖中国，24 段，每段 5 分钟。图表中的 mm/h 为 5 分钟累计毫米数 × 12。
+- 空气质量优先从 [IQAir](https://www.iqair.com/air-quality-monitors/api) 的 `/v2/nearest_city` 读取最近有数据城市的 `aqius`，并显示返回的城市、观测时间（北京时间）和首要污染物。只有主视图会查询，坐标保留两位小数，单实例成功缓存最多 30 分钟，失败缓存 1 分钟。超过 6 小时的观测不使用。
+- 未配置密钥、限流或 IQAir 无有效数据时，使用彩云 `aqi.usa` 或和风 `us-epa`。可通过 `airQuality.source` 核对实际来源。没有美标指数时隐藏卡片，演示模式会标明演示数据。PM2.5、PM10 和臭氧浓度另取自彩云或和风，来源与指数不同时单独标注。
+- 色条按 [US AQI](https://www.airnow.gov/aqi/aqi-basics/) 的 0–500 刻度定位。0–50 优，51–100 中等，101–150 对敏感人群不健康，151–200 不健康，201–300 非常不健康，301 及以上危险。超过 500 仍显示实际指数。
 - 主页面按城市坐标请求[和风实时天气预警](https://dev.qweather.com/docs/api/warning/weather-alert/)，与[彩云预警](https://docs.caiyunapp.com/weather-api/v2/v2.6/5-alert.html)合并去重。彩云缺少预警权限时仍可使用和风。若设置过和风 API 限制，需允许 `/weatheralert/v1/current/{latitude}/{longitude}`。
 - 预警横幅显示来源、发布时间、预警正文和上游提供的防御指南。接口的 `alertSource` 可为 `qweather`、`caiyun`、`both` 或 `unavailable`。未获取到有效响应时不会标记为暂无预警。数据随主页面加载、手动刷新、返回前台更新，可能存在延迟，请以当地气象台发布为准。
-- 彩云未配置、超时、HTTP 失败、返回异常或缺少关键预报时，自动改用和风实况、小时、每日、生活指数、空气质量及预警。后续请求仍优先尝试彩云。单项和风数据失败时保留其余可用数据，常规天气两端都不可用时明确标出「演示模式」。
+- 彩云未配置、超时、HTTP 失败、返回异常或缺少关键预报时，自动改用和风实况、小时、每日、生活指数及预警。后续请求仍优先尝试彩云。单项和风数据失败时保留其余可用数据，常规天气两端都不可用时明确标出「演示模式」。
 - 检查 `/api/weather?lat=31.23&lng=121.47` 的 `source`（`caiyun` / `qweather` / `demo`）和 `minutely.source`（`qweather` / `unavailable` / `demo`）。降水接口失败或缺少时间点时 `hasRain` 为 `null`，不代表无雨。
-- 和风按项目实际用量计费，参见[官方价格](https://dev.qweather.com/docs/finance/pricing/)。常规主视图冷请求最多调用 2 次和风，全面切换时最多 7 次。降水和预警按两位小数经纬度在单实例内分别缓存 5 分钟，侧栏预取不请求这两项。建议为公开站点配置限流和用量提醒。请勿把密钥放在 `NEXT_PUBLIC_*`。
+- 和风按项目实际用量计费，参见[官方价格](https://dev.qweather.com/docs/finance/pricing/)。常规主视图冷请求调用 2 次和风（缺少美标指数时可额外查询一次空气质量），全面切换时最多 7 次。降水和预警按两位小数经纬度在单实例内分别缓存 5 分钟，侧栏预取不请求这两项。建议为公开站点配置限流和用量提醒。请勿把密钥放在 `NEXT_PUBLIC_*`。
 - 运行 `npm ci && npm test` 会先生成 vinext 构建产物，再用模拟上游测试 SSR 与 API 路由，不使用真实密钥。
 
 此外，应用右上角「设置」弹窗支持临时在本地 `localStorage` 配置 Token（通过请求头 `x-caiyun-token` 转发给同源 `/api/weather` 代理）。
@@ -82,6 +86,8 @@ npm run build
 npx cf workers secret put CAIYUN_TOKEN
 npx cf workers secret put QWEATHER_API_HOST
 npx cf workers secret put QWEATHER_API_KEY
+# 可选
+npx cf workers secret put IQAIR_API_KEY
 
 # 3. 部署
 npm run deploy
@@ -94,7 +100,7 @@ npm run deploy
 1. 在 EdgeOne Pages 控制台关联 `zephyr-roc/snap-weather` 仓库。
 2. Node.js 版本建议选择 `22.21.1`。
 3. 构建命令填写：`npm run build:edgeone`
-4. 配置三个服务端变量 `CAIYUN_TOKEN`、`QWEATHER_API_HOST` 和 `QWEATHER_API_KEY`。
+4. 配置三个服务端变量 `CAIYUN_TOKEN`、`QWEATHER_API_HOST` 和 `QWEATHER_API_KEY`。如需启用 IQAir，在生产环境添加服务端变量 `IQAIR_API_KEY` 并重新部署。
 5. 这是通用 vinext 构建，需由运行环境托管 `dist/client` 和 `dist/server`，仅上传静态目录无法运行 SSR 和 API。发布后请检查首页及 `/api/weather` 返回值。
 
 ## 目录结构

@@ -9,11 +9,12 @@ import type {
   WeatherData,
 } from '@/types/weather';
 import { createDemoWeather } from '@/data/mockWeather';
-import { getDayLabel, getShortDate } from '@/utils/format';
+import { getDayLabel, getShortDate, usAirQuality } from '@/utils/format';
 
 import { hasTyphoonAlert, mergeAlerts } from './alerts';
 import { loadTyphoonReport } from './weatherlab';
-import { fetchBackup, fetchRain, fetchWarnings, qweatherConfig, unavailable } from './qweather';
+import { fetchIQAir } from './iqair';
+import { fetchBackup, fetchBackupAir, fetchRain, fetchWarnings, qweatherConfig, unavailable } from './qweather';
 
 const CAIYUN_API_BASE = 'https://api.caiyunapp.com/v2.6';
 
@@ -46,7 +47,6 @@ export interface CaiyunApiPayload {
       precipitation?: { local?: { intensity?: number } };
       air_quality?: {
         aqi?: { chn?: number; usa?: number };
-        description?: { chn?: string };
         pm25?: number;
         pm10?: number;
         o3?: number;
@@ -70,7 +70,7 @@ export interface CaiyunApiPayload {
       skycon?: Array<{ date: string; value: string }>;
       precipitation?: Array<{ date: string; probability?: number }>;
       astro?: Array<{ date: string; sunrise: { time: string }; sunset: { time: string } }>;
-      air_quality?: { aqi?: Array<{ date: string; avg?: { chn?: number } }> };
+      air_quality?: { aqi?: Array<{ date: string; avg?: { usa?: number } }> };
       wind?: Array<{ date: string; avg?: { speed?: number } }>;
       humidity?: Array<{ date: string; avg?: number }>;
       life_index?: {
@@ -222,7 +222,7 @@ export function parseCaiyunPayload(city: CityItem, payload: CaiyunApiPayload, mi
       precipitationProb: Math.round(rawProb <= 1 ? rawProb * 100 : rawProb),
       sunrise: dailyRaw.astro?.[idx]?.sunrise?.time ?? '',
       sunset: dailyRaw.astro?.[idx]?.sunset?.time ?? '',
-      aqi: Math.round(dailyRaw.air_quality?.aqi?.[idx]?.avg?.chn ?? rt.air_quality?.aqi?.chn ?? 45),
+      aqi: usAirQuality('caiyun', dailyRaw.air_quality?.aqi?.[idx]?.avg?.usa)?.aqi,
       windSpeed: Math.round(dailyRaw.wind?.[idx]?.avg?.speed ?? rt.wind?.speed ?? 10),
       humidity: dailyRaw.humidity?.[idx]?.avg ?? rt.humidity ?? 0.55,
     };
@@ -248,6 +248,7 @@ export function parseCaiyunPayload(city: CityItem, payload: CaiyunApiPayload, mi
   const windSpeed = rt.wind?.speed ?? 0;
   const uvDesc = rt.life_index?.ultraviolet?.desc || '暂无';
   const air = rt.air_quality;
+  const reading = usAirQuality('caiyun', air?.aqi?.usa);
   const temp = rt.temperature ?? 20;
   const humidity = rt.humidity ?? 0.5;
 
@@ -273,9 +274,8 @@ export function parseCaiyunPayload(city: CityItem, payload: CaiyunApiPayload, mi
       dewPoint: Number((temp - (1 - humidity) * 18).toFixed(1)),
       precipitationIntensity: rt.precipitation?.local?.intensity ?? 0,
     },
-    airQuality: air && typeof air.aqi?.chn === 'number' ? {
-      aqi: Math.round(air.aqi.chn),
-      description: air.description?.chn ?? '',
+    airQuality: air && reading ? {
+      ...reading,
       pm25: air.pm25, pm10: air.pm10, o3: air.o3, no2: air.no2,
     } : null,
     minutely,
@@ -306,15 +306,33 @@ export async function fetchWeatherServer(
     return createDemoWeather(city, demoScenario, 'invalid_coordinates');
   }
 
-  // Start both requests once, independent of which provider supplies the forecast.
+  // Start supplemental requests once, independent of which provider supplies the forecast.
   const rain = brief ? Promise.resolve(unavailable('not_requested')) : fetchRain(city, config);
   const warnings = brief ? undefined : fetchWarnings(city, config);
+  const iqair = brief ? undefined : fetchIQAir(city);
   async function finish(weather: WeatherData) {
     if (brief) {
       delete weather.alertSource;
       return weather;
     }
-    const supplement = await warnings;
+    const [supplement, observation] = await Promise.all([warnings, iqair]);
+    const local = weather.airQuality;
+    if (observation) {
+      // IQAir Community provides the index, not the local pollutant concentrations.
+      if (local && (local.source === 'caiyun' || local.source === 'qweather')) {
+        const { pm25, pm10, o3, no2 } = local;
+        weather.airQuality = { ...observation, pm25, pm10, o3, no2, concentrationSource: local.source };
+      } else {
+        weather.airQuality = observation;
+      }
+    } else if (!local && weather.source === 'caiyun' && config) {
+      const backup = await fetchBackupAir(city, config).catch(() => undefined);
+      if (backup?.reading) {
+        weather.airQuality = backup.reading;
+        weather.attributions = [...new Set([...(weather.attributions ?? []), ...backup.attributions])];
+      }
+    }
+
     if (supplement) {
       const existing = weather.source === 'demo' ? [] : weather.alerts;
       weather.alerts = mergeAlerts(supplement.alerts, existing);

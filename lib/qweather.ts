@@ -7,7 +7,7 @@ import type {
   WeatherAlert,
   WeatherData,
 } from '@/types/weather';
-import { getDayLabel, getShortDate } from '@/utils/format';
+import { getDayLabel, getShortDate, usAirQuality } from '@/utils/format';
 
 interface Metadata {
   metadata?: { attributions?: string[]; zeroResult?: boolean };
@@ -261,8 +261,9 @@ function sky(code: string, night = false) {
 
 function airQuality(air?: Air): WeatherData['airQuality'] {
   if (!Array.isArray(air?.indexes)) return null;
-  const idx = air.indexes.find((i) => i?.code === 'cn-mee');
-  if (!idx || !Number.isFinite(idx.aqi)) return null;
+  const idx = air.indexes.find((i) => i?.code === 'us-epa');
+  const reading = usAirQuality('qweather', idx?.aqi);
+  if (!reading) return null;
   const read = (code: string) => {
     if (!Array.isArray(air?.pollutants)) return;
     const c = air.pollutants.find((p) => p?.code === code)?.concentration;
@@ -271,13 +272,18 @@ function airQuality(air?: Air): WeatherData['airQuality'] {
       : undefined;
   };
   return {
-    aqi: Math.round(idx.aqi),
-    description: idx.category,
+    ...reading,
     pm25: read('pm2p5'),
     pm10: read('pm10'),
     o3: read('o3'),
     no2: read('no2'),
   };
+}
+
+export async function fetchBackupAir(city: CityItem, config: Config) {
+  const coords = `${city.lat.toFixed(2)}/${city.lng.toFixed(2)}`;
+  const air = await get<Air>(config, `/airquality/v1/current/${coords}?lang=zh`, 900);
+  return { reading: airQuality(air), attributions: credits(air) };
 }
 
 const indexNames: Record<string, [LifeIndexItem['key'], string]> = {
@@ -325,7 +331,7 @@ export async function fetchBackup(city: CityItem, config: Config, reason: string
     optional<Hours>(`/weather/v1/hourly/${query}&hours=48`, 900),
     optional<Days>(`/weather/v1/daily/${query}&days=7`, 1800),
     optional<Indices>(`/v7/indices/1d?location=${location(city)}&type=1,2,3,5,8,9&lang=zh`, 3600),
-    optional<Air>(`/airquality/v1/current/${coords}?lang=zh`, 900),
+    brief ? undefined : fetchBackupAir(city, config).catch(() => undefined),
   ]);
 
   const hourly: HourlyPoint[] = (Array.isArray(hours?.hours) ? hours.hours : [])
@@ -381,7 +387,7 @@ export async function fetchBackup(city: CityItem, config: Config, reason: string
     city,
     updatedAt: now.validTime,
     isNight,
-    attributions: credits(now, hours, days, indices, air),
+    attributions: [...new Set([...credits(now, hours, days, indices), ...(air?.attributions ?? [])])],
     realtime: {
       temperature: now.temperature.value,
       apparentTemperature: now.feelsLike?.value ?? now.temperature.value,
@@ -400,7 +406,7 @@ export async function fetchBackup(city: CityItem, config: Config, reason: string
     hourly,
     daily,
     lifeIndex,
-    airQuality: airQuality(air),
+    airQuality: air?.reading ?? null,
     alerts: [],
     summaryKeypoint: now.condition.text,
   };

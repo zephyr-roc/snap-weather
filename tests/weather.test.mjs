@@ -3,8 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { onForeground } from '../lib/foreground.ts';
 import { nightSky, solarDay } from '../lib/astronomy.ts';
+import { getAqiMeta, usAqiGradient } from '../utils/format.ts';
 import { temperatureGradient } from '../utils/temperature.ts';
 
+delete process.env.IQAIR_API_KEY;
 process.env.CAIYUN_TOKEN = 'test-caiyun-secret';
 process.env.QWEATHER_API_HOST = 'test.xy.qweatherapi.com';
 process.env.QWEATHER_API_KEY = 'test-qweather-secret';
@@ -13,7 +15,10 @@ const timestamp = '2026-12-23T11:00+08:00';
 const caiyun = {
   status: 'ok',
   result: {
-    realtime: { temperature: 19, skycon: 'CLEAR_DAY' },
+    realtime: {
+      temperature: 19, skycon: 'CLEAR_DAY',
+      air_quality: { aqi: { chn: 54, usa: 75 }, pm25: 22, pm10: 36, o3: 43 },
+    },
     daily: { temperature: [{ date: '2026-12-23', min: 14, max: 24 }] },
     hourly: { temperature: [{ datetime: timestamp, value: 19 }] },
   },
@@ -76,7 +81,13 @@ globalThis.fetch = async (input, init) => {
       code: '200',
       daily: [{ type: '3', level: '2', category: '冷', text: '注意保暖' }],
     },
-    '/airquality/v1/current/': { indexes: [{ code: 'cn-mee', aqi: 54, category: '良' }] },
+    '/airquality/v1/current/': { indexes: [{ code: 'cn-mee', aqi: 54 }, { code: 'us-epa', aqi: 85 }] },
+    '/v2/nearest_city': {
+      status: 'success',
+      data: { city: 'Shanghai', current: { pollution: {
+        ts: new Date().toISOString(), aqius: 116, aqicn: 71, mainus: 'p2',
+      } } },
+    },
     '/weatheralert/v1/current/': {
       metadata: { zeroResult: true, attributions: ['预警来源'] }, alerts: [],
     },
@@ -94,7 +105,7 @@ const weather = async (lat, suffix = '') => {
   const response = await request('/api/weather?lat=' + lat + '&lng=121.4737' + suffix);
   assert.equal(response.status, 200);
   const body = await response.text();
-  assert.doesNotMatch(body, /test-(caiyun|qweather)-secret/);
+  assert.doesNotMatch(body, /test-(caiyun|qweather|iqair)-secret/);
   return JSON.parse(body);
 };
 
@@ -248,7 +259,7 @@ test('Caiyun weather includes QWeather warnings with source, original text and i
   assert.match(html, /预警原文示例/);
   assert.match(html, /防御指南示例/);
   assert.match(html, /预警来源/);
-  assert.doesNotMatch(html, /test-(caiyun|qweather)-secret/);
+  assert.doesNotMatch(html, /test-(caiyun|qweather|iqair)-secret/);
   assert.equal(calls.filter(r => r.url.includes(alertPath)).length, 1);
 });
 
@@ -306,7 +317,8 @@ test('429 switches to QWeather including hourly, daily, air, indices and warning
   assert.equal(b.realtime.visibility, 7.8);
   assert.equal(b.hourly[0].precipitationProb, 42);
   assert.equal(b.daily[0].minTemp, 10);
-  assert.equal(b.airQuality.aqi, 54);
+  assert.equal(b.airQuality.source, 'qweather');
+  assert.equal(b.airQuality.aqi, 85);
   assert.equal(b.lifeIndex[0].key, 'dressing');
   assert.equal(b.alerts[0].source, '测试台');
   assert.ok(b.attributions.includes('预警来源'));
@@ -360,7 +372,7 @@ test('server-rendered page discloses the backup and contains no keys', async () 
   assert.match(html, /实况与预报 · 和风天气（备用）/);
   assert.match(html, /测试预警/);
   assert.match(html, /预警来源/);
-  assert.doesNotMatch(html, /test-(caiyun|qweather)-secret/);
+  assert.doesNotMatch(html, /test-(caiyun|qweather|iqair)-secret/);
 });
 
 test('both providers down: no live label on demo data', async () => {
@@ -510,7 +522,7 @@ test('SSR streams a styled city shell before the provider responds', { timeout: 
   }
   assert.match(html, /id="weather-city"[^>]*>广州/);
   assert.match(html, /data-temperature-digits[^>]*>19<\/span>/);
-  assert.doesNotMatch(html, /test-(caiyun|qweather)-secret/);
+  assert.doesNotMatch(html, /test-(caiyun|qweather|iqair)-secret/);
 });
 
 test('the sky covers the large viewport while weather controls retain their safe area', async () => {
@@ -579,14 +591,85 @@ test('the main toolbar keeps its controls without a provider badge', async () =>
   assert.match(html, /实况与预报 · 彩云天气/);
 });
 
+test('US AQI labels and track use the same six EPA ranges', () => {
+  for (const [min, max, label, color] of [
+    [0, 50, '优', '#00e400'], [51, 100, '中等', '#ffff00'],
+    [101, 150, '对敏感人群不健康', '#ff7e00'], [151, 200, '不健康', '#ff0000'],
+    [201, 300, '非常不健康', '#8f3f97'], [301, 500, '危险', '#7e0023'],
+  ]) {
+    for (const aqi of [min, max]) {
+      assert.deepEqual(getAqiMeta(aqi), { color, label, barPct: aqi / 5 });
+      assert.ok(usAqiGradient.includes(color + ' ' + aqi / 5 + '%'));
+    }
+  }
+  assert.equal(getAqiMeta(555).label, '危险');
+});
+
+test('IQAir takes priority for the main view, keeping local concentrations separate', async t => {
+  process.env.IQAIR_API_KEY = 'test-iqair-secret';
+  t.after(() => { delete process.env.IQAIR_API_KEY; });
+  const iqCalls = () => calls.filter(r => r.url.includes('api.airvisual.com'));
+  await weather(33.21, '&brief=1');
+  assert.equal(iqCalls().length, 0);
+  const { airQuality: air } = await weather(33.212);
+  assert.equal(air.source, 'iqair');
+  assert.equal(air.standard, 'us-epa');
+  assert.equal(air.aqi, 116);
+  assert.equal(air.description, '对敏感人群不健康');
+  assert.equal(air.city, 'Shanghai');
+  assert.equal(air.mainPollutant, 'PM2.5');
+  assert.equal(air.pm25, 22);
+  assert.equal(air.concentrationSource, 'caiyun');
+  const url = new URL(iqCalls()[0].url);
+  assert.equal(url.origin + url.pathname, 'https://api.airvisual.com/v2/nearest_city');
+  assert.deepEqual(Object.fromEntries(url.searchParams), { lat: '33.21', lon: '121.47', key: process.env.IQAIR_API_KEY });
+  const html = await (await request('/?lat=33.21&lng=121.4737')).text();
+  assert.equal(iqCalls().length, 1);
+  assert.match(html, /空气质量 · US AQI/);
+  assert.match(html, />IQAir</);
+  assert.match(html, /对敏感人群不健康/);
+  assert.match(html, /首要污染物/);
+  assert.doesNotMatch(html, /test-iqair-secret|api\.airvisual\.com/);
+  errors['/v2.6/'] = new Response(null, { status: 429 });
+  const backup = await weather(33.22);
+  assert.equal(backup.source, 'qweather');
+  assert.equal(backup.airQuality.source, 'iqair');
+});
+
+test('IQAir failures and stale or CN-only readings never masquerade as live US AQI', async t => {
+  process.env.IQAIR_API_KEY = 'test-iqair-secret';
+  t.after(() => { delete process.env.IQAIR_API_KEY; });
+  const reading = pollution => ({ status: 'success', data: { current: { pollution } } });
+  let lat = 40;
+  for (const response of [
+    new Response(null, { status: 429 }), new Error('timeout'), { status: 'fail' },
+    reading({ aqius: 43, ts: '2020-01-01T00:00:00Z' }),
+    reading({ aqicn: 98, ts: new Date().toISOString() }),
+    reading({ aqius: -1, ts: new Date().toISOString() }),
+  ]) {
+    errors['/v2/nearest_city'] = response;
+    const { airQuality } = await weather(++lat);
+    assert.equal(airQuality.source, 'caiyun');
+    assert.equal(airQuality.aqi, 75);
+    assert.equal(airQuality.description, '中等');
+  }
+  errors['/v2.6/'] = {
+    ...caiyun,
+    result: { ...caiyun.result, realtime: { ...caiyun.result.realtime, air_quality: { aqi: { chn: 32 } } } },
+  };
+  assert.equal((await weather(++lat)).airQuality.source, 'qweather');
+  errors['/airquality/v1/current/'] = { indexes: [{ code: 'cn-mee', aqi: 35 }] };
+  assert.equal((await weather(++lat)).airQuality, null);
+});
+
 test('the AQI dot stays round and unclipped at 96 and both ends of the scale', async () => {
-  for (const [aqi, percent] of [[0, 0], [96, 32], [300, 100], [420, 100]]) {
+  for (const [aqi, percent] of [[0, 0], [96, 19.2], [300, 60], [420, 84], [500, 100], [515, 100]]) {
     errors['/v2.6/'] = {
       ...caiyun,
-      result: { ...caiyun.result, realtime: { ...caiyun.result.realtime, air_quality: { aqi: { chn: aqi } } } },
+      result: { ...caiyun.result, realtime: { ...caiyun.result.realtime, air_quality: { aqi: { chn: 22, usa: aqi } } } },
     };
     const html = await (await request('/?lat=31.81&lng=' + (120 + aqi / 100))).text();
-    const track = html.match(/<div [^>]*class="([^"]*h-1\.5 [^"]*)" style="background:linear-gradient\(90deg, #4ade80[^>]*><span class="([^"]*)" style="left:([\d.]+)%"/);
+    const track = html.match(/<div [^>]*class="([^"]*h-1\.5 [^"]*)" style="background:linear-gradient\(90deg, #00e400[^>]*><span class="([^"]*)" style="left:([\d.]+)%"/);
     assert.ok(track);
     assert.match(track[1], /\boverflow-visible\b/);
     assert.match(track[2], /top-1\/2 size-3 -translate-x-1\/2 -translate-y-1\/2 rounded-full/);

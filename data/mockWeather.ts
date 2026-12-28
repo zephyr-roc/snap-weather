@@ -1,5 +1,5 @@
 import type { CityItem, DemoScenarioId, HourlyPoint, DailyPoint, WeatherData } from '@/types/weather';
-import { getDayLabel, getShortDate } from '@/utils/format';
+import { getAqiMeta, getDayLabel, getShortDate } from '@/utils/format';
 
 function buildRainySeries(): number[] {
   // 120 分钟：现在无雨 -> 18 分钟后开始小雨 -> 45-68 分钟中雨 -> 95 分钟后转弱至停
@@ -192,7 +192,6 @@ export function createDemoWeather(
       uvIndex: number;
       uvDesc: string;
       aqi: number;
-      aqiDesc: string;
       pm25: number;
       minutelyDesc: string;
       summaryStart: string;
@@ -217,7 +216,6 @@ export function createDemoWeather(
       uvIndex: 2,
       uvDesc: '弱',
       aqi: 42,
-      aqiDesc: '优',
       pm25: 19,
       minutelyDesc: '预计 18 分钟后开始小雨，45 分钟左右转为中雨，约 1.5 小时后渐弱',
       summaryStart: '18 分钟后开始小雨',
@@ -290,7 +288,6 @@ export function createDemoWeather(
       uvIndex: 7,
       uvDesc: '强',
       aqi: 28,
-      aqiDesc: '优',
       pm25: 11,
       minutelyDesc: '未来 2 小时晴朗无降水，能见度极佳',
       summaryStart: '未来 2 小时无降水',
@@ -363,7 +360,6 @@ export function createDemoWeather(
       uvIndex: 0,
       uvDesc: '无',
       aqi: 34,
-      aqiDesc: '优',
       pm25: 14,
       minutelyDesc: '正在下雷阵雨，未来 45 分钟雨势较大，注意防范短时强降水与阵风',
       summaryStart: '雷阵雨持续中，约 1.5 小时后减弱',
@@ -445,7 +441,6 @@ export function createDemoWeather(
       uvIndex: 2,
       uvDesc: '弱',
       aqi: 36,
-      aqiDesc: '优',
       pm25: 16,
       minutelyDesc: '小雪持续飘落，预计 10 分钟后略微加密，路面易出现湿滑',
       summaryStart: '小雪持续飘落',
@@ -533,7 +528,9 @@ export function createDemoWeather(
     },
     airQuality: {
       aqi: c.aqi,
-      description: c.aqiDesc,
+      standard: 'us-epa',
+      source: 'demo',
+      description: getAqiMeta(c.aqi).label,
       pm25: c.pm25,
       pm10: Math.round(c.pm25 * 1.65),
       o3: 48,

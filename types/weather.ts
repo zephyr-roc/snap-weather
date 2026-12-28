@@ -91,6 +91,12 @@ export interface MinutelyData {
 }
 
 export interface AirQualityData {
+  standard: 'us-epa';
+  source: 'iqair' | 'caiyun' | 'qweather' | 'demo';
+  city?: string;
+  observedAt?: string;
+  mainPollutant?: string;
+  concentrationSource?: 'caiyun' | 'qweather';
   aqi: number;
   description: string;
   pm25?: number;

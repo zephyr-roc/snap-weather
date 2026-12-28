@@ -6,6 +6,7 @@ import type { TemperatureUnit, WeatherData } from '@/types/weather';
 import {
   formatTemp,
   getAqiMeta,
+  usAqiGradient,
   getWindDirectionLabel,
   getWindScale,
 } from '@/utils/format';
@@ -19,40 +20,60 @@ interface MetricsBentoProps {
   tint?: string;
 }
 
+const airSources = { iqair: 'IQAir', caiyun: '彩云', qweather: '和风', demo: '演示' };
+
 export function AirQualityCard({ data, tint }: Pick<MetricsBentoProps, 'data' | 'tint'>) {
   const { airQuality } = data;
-  if (!airQuality) return null;
+  if (airQuality?.standard !== 'us-epa') return null;
+  const { mainPollutant, city, observedAt, pm25, pm10, o3, concentrationSource } = airQuality;
+  const observationTime = observedAt && new Date(observedAt).toLocaleTimeString('zh-CN', {
+    timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
   const aqiMeta = getAqiMeta(airQuality.aqi);
   return (
     <GlassCard tint={tint} className="air-card flex min-w-0 flex-col justify-between p-4 sm:p-5">
       <div className="mb-2 flex items-center gap-1.5 text-[12px] font-medium text-white/70">
         <Sparkles size={13} />
-        <span>空气质量</span>
+        <span>空气质量 · US AQI</span>
+        <span className="ml-auto">
+          {airQuality.source === 'iqair'
+            ? <a href="https://www.iqair.com/" target="_blank" rel="noopener noreferrer">IQAir</a>
+            : airSources[airQuality.source]}
+        </span>
       </div>
       <div className="flex items-baseline gap-2.5">
         <span className="text-3xl font-semibold tabular-nums">{airQuality.aqi}</span>
-        <span className="text-base font-medium" style={{ color: aqiMeta.color }}>
+        <span className="flex items-center gap-1.5 text-sm font-medium">
+          <span className="size-2 shrink-0 rounded-full ring-1 ring-white/30" style={{ backgroundColor: aqiMeta.color }} />
           {aqiMeta.label}
         </span>
       </div>
       <div
         aria-hidden="true"
         className="relative mt-3 h-1.5 w-full overflow-visible rounded-full"
-        style={{
-          background:
-            'linear-gradient(90deg, #4ade80 0%, #facc15 28%, #fb923c 55%, #f87171 75%, #c084fc 100%)',
-        }}
+        style={{ background: usAqiGradient }}
       >
         <span
           className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-slate-900/40 bg-white shadow"
           style={{ left: `${aqiMeta.barPct}%` }}
         />
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-white/70">
-        {airQuality.pm25 != null && <span>PM2.5：{airQuality.pm25} μg/m³</span>}
-        {airQuality.pm10 != null && <span>PM10：{airQuality.pm10} μg/m³</span>}
-        {airQuality.o3 != null && <span>O₃：{airQuality.o3}</span>}
-      </div>
+      {airQuality.source === 'iqair' && (
+        <div className="mt-3 flex flex-wrap gap-x-2 text-xs text-white/80">
+          {city && <span className="max-w-full truncate" title={city}>{city}</span>}
+          {observationTime && <time dateTime={observedAt}>北京时间 {observationTime}</time>}
+          {mainPollutant && <span>首要污染物 {mainPollutant}</span>}
+        </div>
+      )}
+      {(pm25 != null || pm10 != null || o3 != null) && (
+        <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-xs text-white/70">
+          {concentrationSource && <span>{airSources[concentrationSource]}浓度</span>}
+          {pm25 != null && <span>PM2.5 {pm25}</span>}
+          {pm10 != null && <span>PM10 {pm10}</span>}
+          {o3 != null && <span>O₃ {o3}</span>}
+          <span>μg/m³</span>
+        </div>
+      )}
     </GlassCard>
   );
 }
