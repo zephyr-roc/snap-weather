@@ -14,7 +14,8 @@ import {
 import type { CityItem, DemoScenarioId, TemperatureUnit, WeatherData } from '@/types/weather';
 import { DEMO_SCENARIOS } from '@/data/mockWeather';
 import { searchCities } from '@/lib/geocoding';
-import { formatTemp, formatUpdatedTime } from '@/utils/format';
+import { formatTemp } from '@/utils/format';
+import { formatUpdatedTime } from '@/utils/cityTime';
 import { getSkyTheme } from '@/utils/skycon';
 import { WeatherIcon } from './WeatherIcon';
 
@@ -213,8 +214,8 @@ export function CitySidebar({
                         {city.isCurrentLocation && <MapPin size={14} className="shrink-0" />}
                         <span className="truncate">{city.name}</span>
                       </span>
-                      <span className="block truncate text-xs text-white/85" suppressHydrationWarning>
-                        {w ? formatUpdatedTime(w.updatedAt) : city.region}
+                      <span className="block truncate text-xs text-white/85">
+                        {w ? formatUpdatedTime(w) : city.region}
                       </span>
                     </span>
                     <span className="shrink-0 text-[32px] font-light leading-none tabular-nums">

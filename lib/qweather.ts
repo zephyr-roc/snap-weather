@@ -7,7 +7,8 @@ import type {
   WeatherAlert,
   WeatherData,
 } from '@/types/weather';
-import { getDayLabel, getShortDate, usAirQuality } from '@/utils/format';
+import { forecastDay } from '@/utils/cityTime';
+import { usAirQuality } from '@/utils/format';
 
 interface Metadata {
   metadata?: { attributions?: string[]; zeroResult?: boolean };
@@ -360,8 +361,7 @@ export async function fetchBackup(city: CityItem, config: Config, reason: string
       const date = d.forecastStartTime.slice(0, 10);
       return {
         date,
-        dayLabel: getDayLabel(date, i),
-        dateShort: getShortDate(date),
+        ...forecastDay(date, i),
         minTemp: Math.round(d.temperatureMin.value),
         maxTemp: Math.round(d.temperatureMax.value),
         skycon: sky(d.daytime.condition.code),

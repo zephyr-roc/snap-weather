@@ -1,36 +1,10 @@
+import { cityOffset } from '../utils/cityTime.ts';
 import { getMoonIllumination, getMoonPosition, getPosition, getTimes } from 'suncalc';
 import type { WeatherData } from '@/types/weather';
 
 const minute = 60_000;
 const rad = Math.PI / 180;
 const directions = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'];
-
-function offsetMinutes(iso?: string) {
-  if (iso?.endsWith('Z')) return 0;
-  const match = iso?.match(/([+-])(\d\d):?(\d\d)$/);
-  if (!match) return undefined;
-  return (match[1] === '-' ? -1 : 1) * (+match[2] * 60 + +match[3]);
-}
-
-function cityOffset(data: WeatherData, time: number) {
-  // Use the forecast's offset, even when the browser and edge server are in other zones.
-  if (data.source !== 'demo') {
-    const hour = data.hourly.findLast(point => Date.parse(point.time) <= time) ?? data.hourly[0];
-    const offset = offsetMinutes(hour?.time) ?? offsetMinutes(data.daily[0]?.date)
-      ?? (data.source === 'qweather' ? offsetMinutes(data.updatedAt) : undefined);
-    if (offset !== undefined) return offset;
-  }
-  // Demo timestamps are UTC. Keep the built-in cities on their own civil clocks.
-  const { id, lat, lng } = data.city;
-  const zone = id === 'sanfrancisco' ? 'America/Los_Angeles' : id === 'london' ? 'Europe/London'
-    : id === 'tokyo' ? 'Asia/Tokyo' : undefined;
-  if (zone) {
-    const local = new Intl.DateTimeFormat('en', { timeZone: zone, timeZoneName: 'longOffset' });
-    return offsetMinutes(local.formatToParts(time).find(p => p.type === 'timeZoneName')?.value) ?? 0;
-  }
-  if (lat >= 18 && lat <= 54 && lng >= 73 && lng <= 135) return 480;
-  return Math.round(lng / 15) * 60;
-}
 
 export function solarDay(data: WeatherData, time: number) {
   const { lat, lng } = data.city;

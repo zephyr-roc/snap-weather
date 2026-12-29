@@ -1,5 +1,6 @@
 import type { CityItem, DemoScenarioId, HourlyPoint, DailyPoint, WeatherData } from '@/types/weather';
-import { getAqiMeta, getDayLabel, getShortDate } from '@/utils/format';
+import { fallbackOffset, forecastDay } from '@/utils/cityTime';
+import { getAqiMeta } from '@/utils/format';
 
 function buildRainySeries(): number[] {
   // 120 分钟：现在无雨 -> 18 分钟后开始小雨 -> 45-68 分钟中雨 -> 95 分钟后转弱至停
@@ -47,13 +48,13 @@ function buildZeroSeries(): number[] {
   return Array.from({ length: 120 }, () => 0);
 }
 
-function buildHourly(baseTemp: number, pattern: DemoScenarioId): HourlyPoint[] {
-  const now = new Date();
-  now.setMinutes(0, 0, 0);
+function buildHourly(baseTemp: number, pattern: DemoScenarioId, city: CityItem, time: number): HourlyPoint[] {
+  const now = new Date(time);
+  now.setUTCMinutes(0, 0, 0);
 
   return Array.from({ length: 48 }, (_, idx) => {
     const dt = new Date(now.getTime() + idx * 3600 * 1000);
-    const hour = dt.getHours();
+    const hour = new Date(dt.getTime() + fallbackOffset(city, dt.getTime()) * 60_000).getUTCHours();
     const isNightHour = hour < 6 || hour >= 19;
     const diurnal = Math.sin(((hour - 9) / 24) * Math.PI * 2) * 3.5;
 
@@ -122,8 +123,8 @@ function buildHourly(baseTemp: number, pattern: DemoScenarioId): HourlyPoint[] {
   });
 }
 
-function buildDaily(baseTemp: number, pattern: DemoScenarioId): DailyPoint[] {
-  const now = new Date();
+function buildDaily(baseTemp: number, pattern: DemoScenarioId, city: CityItem, time: number): DailyPoint[] {
+  const now = new Date(time + fallbackOffset(city, time) * 60_000);
   const rainIcons = ['LIGHT_RAIN', 'PARTLY_CLOUDY_DAY', 'CLEAR_DAY', 'PARTLY_CLOUDY_DAY', 'LIGHT_RAIN', 'CLOUDY', 'CLEAR_DAY'];
   const sunIcons = ['CLEAR_DAY', 'CLEAR_DAY', 'PARTLY_CLOUDY_DAY', 'CLEAR_DAY', 'PARTLY_CLOUDY_DAY', 'CLOUDY', 'CLEAR_DAY'];
   const thunderIcons = ['THUNDER_SHOWER', 'MODERATE_RAIN', 'CLOUDY', 'PARTLY_CLOUDY_DAY', 'CLEAR_DAY', 'CLEAR_DAY', 'PARTLY_CLOUDY_DAY'];
@@ -138,7 +139,7 @@ function buildDaily(baseTemp: number, pattern: DemoScenarioId): DailyPoint[] {
 
   return Array.from({ length: 7 }, (_, i) => {
     const dt = new Date(now.getTime() + i * 86400 * 1000);
-    const iso = dt.toISOString();
+    const iso = dt.toISOString().slice(0, 10);
     const skycon = map[pattern][i];
     const drift = Math.sin(i * 0.9) * 2.5;
     const minTemp = Math.round(baseTemp - 4 + drift);
@@ -146,8 +147,7 @@ function buildDaily(baseTemp: number, pattern: DemoScenarioId): DailyPoint[] {
 
     return {
       date: iso,
-      dayLabel: getDayLabel(iso, i),
-      dateShort: getShortDate(iso),
+      ...forecastDay(iso, i),
       skycon,
       minTemp,
       maxTemp,
@@ -502,6 +502,7 @@ export function createDemoWeather(
   };
 
   const c = configs[scenario];
+  const time = Date.now();
   const peakIntensity = Math.max(...c.precip2h, 0);
 
   return {
@@ -509,7 +510,7 @@ export function createDemoWeather(
     source: 'demo',
     demoScenario: scenario,
     fallbackReason,
-    updatedAt: new Date().toISOString(),
+    updatedAt: new Date(time).toISOString(),
     isNight: c.isNight,
     realtime: {
       temperature: c.temp,
@@ -547,8 +548,8 @@ export function createDemoWeather(
       peakIntensity,
       firstRainMinute: c.firstRainMinute,
     },
-    hourly: buildHourly(c.temp, scenario),
-    daily: buildDaily(c.temp, scenario),
+    hourly: buildHourly(c.temp, scenario, city, time),
+    daily: buildDaily(c.temp, scenario, city, time),
     alerts: c.alerts,
     lifeIndex: c.lifeIndex,
     summaryKeypoint: c.keypoint,

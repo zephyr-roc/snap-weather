@@ -9,7 +9,8 @@ import type {
   WeatherData,
 } from '@/types/weather';
 import { createDemoWeather } from '@/data/mockWeather';
-import { getDayLabel, getShortDate, usAirQuality } from '@/utils/format';
+import { forecastDay } from '@/utils/cityTime';
+import { usAirQuality } from '@/utils/format';
 
 import { hasTyphoonAlert, mergeAlerts } from './alerts';
 import { loadTyphoonReport } from './weatherlab';
@@ -214,8 +215,7 @@ export function parseCaiyunPayload(city: CityItem, payload: CaiyunApiPayload, mi
     const rawProb = dailyRaw.precipitation?.[idx]?.probability ?? 0;
     return {
       date: item.date,
-      dayLabel: getDayLabel(item.date, idx),
-      dateShort: getShortDate(item.date),
+      ...forecastDay(item.date, idx),
       skycon: dailyRaw.skycon?.[idx]?.value ?? 'CLOUDY',
       minTemp: Math.round(item.min),
       maxTemp: Math.round(item.max),

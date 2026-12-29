@@ -68,24 +68,3 @@ export function getPrecipIntensityLabel(val: number): string {
   if (val < 0.8) return '大雨';
   return '暴雨';
 }
-
-export function formatUpdatedTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '刚刚';
-  return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
-}
-
-export function getDayLabel(dateStr: string, index: number): string {
-  if (index === 0) return '今天';
-  if (index === 1) return '明天';
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return `第${index + 1}天`;
-  const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-  return weekdays[d.getDay()];
-}
-
-export function getShortDate(dateStr: string): string {
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${d.getMonth() + 1}/${d.getDate()}`;
-}

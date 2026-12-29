@@ -27,7 +27,8 @@ import {
   saveSelectedCityId,
   saveSettings,
 } from '@/lib/storage';
-import { convertTempValue, formatTemp, formatUpdatedTime } from '@/utils/format';
+import { convertTempValue, formatTemp } from '@/utils/format';
+import { formatUpdatedTime } from '@/utils/cityTime';
 import { getSkyTheme } from '@/utils/skycon';
 import { SkyBackground } from './SkyBackground';
 import { CitySidebar } from './CitySidebar';
@@ -328,7 +329,7 @@ export function WeatherApp({
 
   const today = activeWeather.daily[0];
   const degrees = Math.round(convertTempValue(activeWeather.realtime.temperature, settings.unit));
-  const updatedTime = hydrated ? formatUpdatedTime(activeWeather.updatedAt) : '--:--';
+  const updatedTime = formatUpdatedTime(activeWeather);
   const summary = activeWeather.summaryKeypoint.trim();
   // 彩云常在摘要开头重复已经单独显示的天气状况。
   const forecastText = summary.replace(new RegExp(`^${theme.label}(?:[，,。]\\s*|$)`), '');

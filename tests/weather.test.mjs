@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { onForeground } from '../lib/foreground.ts';
 import { nightSky, solarDay } from '../lib/astronomy.ts';
+import { forecastDay, formatUpdatedTime } from '../utils/cityTime.ts';
 import { getAqiMeta, usAqiGradient } from '../utils/format.ts';
 import { temperatureGradient } from '../utils/temperature.ts';
 
@@ -152,6 +153,37 @@ test('only one refresh per foreground return, including Safari history and offli
 });
 
 const shanghai = { name: '上海', lat: 31.2304, lng: 121.4737 };
+test('Pudong SSR and API keep Shanghai midnight dates and the same 17:56 update time', async () => {
+  const days = ['2026-12-29', '2026-12-30', '2026-12-31'];
+  errors['/v2.6/'] = {
+    status: 'ok', server_time: Date.parse('2026-12-29T09:56:00Z') / 1000,
+    result: {
+      ...caiyun.result,
+      daily: { temperature: days.map(date => ({ date: date + 'T00:00+08:00', min: 1, max: 11 })) },
+      hourly: { temperature: [{ datetime: '2026-12-29T17:00+08:00', value: 8 }] },
+    },
+  };
+  const data = await weather(31.24);
+  assert.deepEqual(data.daily.map(d => [d.dayLabel, d.dateShort]), [
+    ['今天', '12/29'], ['明天', '12/30'], ['周四', '12/31'],
+  ]);
+  assert.equal(formatUpdatedTime(data), '17:56');
+  const html = await (await request('/?lat=31.24&lng=121.4737')).text();
+  assert.match(html, />周四<[^>]*><[^>]*>12\/31</);
+  assert.match(html, /class="city-tile"[^]*?>17:56<\/span>/);
+  assert.match(html, /更新于 (?:<!-- -->)?17:56/);
+});
+
+test('city dates survive year boundaries, date-only forecasts and non-hour offsets', () => {
+  assert.deepEqual(forecastDay('2027-01-01T00:00:00+14:00', 3), { dayLabel: '周五', dateShort: '1/1' });
+  assert.deepEqual(forecastDay('2028-02-29', 2), { dayLabel: '周二', dateShort: '2/29' });
+  assert.deepEqual(forecastDay('2026-12-31T22:00:00-08:00', 2), { dayLabel: '周四', dateShort: '12/31' });
+  const data = { city: shanghai, hourly: [], daily: [], updatedAt: '2026-12-31T16:01:00Z' };
+  assert.equal(formatUpdatedTime({ ...data, source: 'demo' }), '00:01');
+  assert.equal(formatUpdatedTime({ ...data, source: 'qweather', updatedAt: '2027-01-01T00:01+05:45' }), '00:01');
+  assert.equal(formatUpdatedTime({ ...data, source: 'caiyun', hourly: [{ time: '2026-12-31T08:00-08:00' }] }), '08:01');
+});
+
 test('the city clock switches at sunset and uses tomorrow’s sunrise across midnight', () => {
   const data = {
     city: shanghai, source: 'caiyun', hourly: [{ time: timestamp }],
